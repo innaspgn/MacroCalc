@@ -26,7 +26,8 @@ if not st.session_state.current_user:
 
 data = load_data()
 
-if "screen" not in st.session_state:
+valid_screens = {"calc", "ration", "builder", "workouts", "profile"}
+if st.session_state.get("screen") not in valid_screens:
     st.session_state.screen = "ration" if data.get("onboarded") else "calc"
 
 def go_to(screen_name: str):
@@ -53,8 +54,7 @@ with top_right:
     if st.button("Выйти", use_container_width=True):
         invalidate_data_cache(st.session_state.current_user)
         st.session_state.current_user = None
-        if "screen" in st.session_state:
-            del st.session_state["screen"]
+        st.session_state.pop("screen", None)
         st.rerun()
 
 if data.get("onboarded") and st.session_state.screen != "calc":
@@ -85,11 +85,11 @@ if data.get("onboarded") and st.session_state.screen != "calc":
 
 if st.session_state.screen == "calc":
     show_calc_screen(data, go_to)
-elif st.session_state.screen == "ration":
-    show_ration_screen(data, go_to)
 elif st.session_state.screen == "builder":
     show_builder_screen(data, go_to)
 elif st.session_state.screen == "workouts":
     show_workouts_screen(data, go_to)
 elif st.session_state.screen == "profile":
     show_profile_screen(data, go_to)
+else:
+    show_ration_screen(data, go_to)
