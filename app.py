@@ -2,7 +2,11 @@ import streamlit as st
 
 from auth import render_auth_screen
 from screen_builder import show_builder_screen
-from screen_onboarding import show_calc_screen
+from screen_onboarding import (
+    show_calc_screen,
+    show_measurements_screen,
+    show_summary_screen,
+)
 from screen_profile import show_profile_screen
 from screen_ration import show_ration_screen
 from screen_workouts import show_workouts_screen
@@ -26,7 +30,7 @@ if not st.session_state.current_user:
 
 data = load_data()
 
-valid_screens = {"calc", "ration", "builder", "workouts", "profile"}
+valid_screens = {"calc", "measurements", "summary", "ration", "builder", "workouts", "profile"}
 if st.session_state.get("screen") not in valid_screens:
     st.session_state.screen = "ration" if data.get("onboarded") else "calc"
 
@@ -36,6 +40,8 @@ def go_to(screen_name: str):
 
 SCREEN_TITLES = {
     "calc": "Калькулятор КБЖУ",
+    "measurements": "Калькулятор КБЖУ",
+    "summary": "Калькулятор КБЖУ",
     "ration": "Калькулятор КБЖУ",
     "builder": "Конструктор меню",
     "workouts": "Дневник тренировок",
@@ -57,7 +63,8 @@ with top_right:
         st.session_state.pop("screen", None)
         st.rerun()
 
-if data.get("onboarded") and st.session_state.screen != "calc":
+wizard_screens = {"calc", "measurements", "summary"}
+if data.get("onboarded") and st.session_state.screen not in wizard_screens:
     curr_screen = st.session_state.screen
     nav1, nav2, nav3 = st.columns(3)
     with nav1:
@@ -85,6 +92,10 @@ if data.get("onboarded") and st.session_state.screen != "calc":
 
 if st.session_state.screen == "calc":
     show_calc_screen(data, go_to)
+elif st.session_state.screen == "measurements":
+    show_measurements_screen(data, go_to)
+elif st.session_state.screen == "summary":
+    show_summary_screen(data, go_to)
 elif st.session_state.screen == "builder":
     show_builder_screen(data, go_to)
 elif st.session_state.screen == "workouts":
