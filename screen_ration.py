@@ -1,20 +1,28 @@
-import streamlit as st
+from datetime import date, timedelta
+
 import pandas as pd
 import plotly.express as px
-from datetime import datetime, timezone, timedelta
-from storage import save_data, get_day_diary, save_day_diary
+import streamlit as st
+
+from storage import (
+    get_day_diary,
+    get_day_water,
+    save_data,
+    save_day_diary,
+    save_day_water,
+)
+from ui_components import render_macro_ring_card
 
 def show_ration_screen(data: dict, go_to):
-    col_nav1, col_nav2 = st.columns(2)
-    with col_nav1:
-        if st.button("Мой профиль и замеры", use_container_width=True):
-            go_to("profile")
-    with col_nav2:
-        if st.button("Пересчитать КБЖУ", use_container_width=True):
-            go_to("calc")
+    if "ration_date" not in st.session_state:
+        st.session_state.ration_date = date.today()
 
-    local_today = (datetime.now(timezone.utc) + timedelta(hours=5)).date()
-    selected_date = st.date_input("Выберите дату рациона", value=local_today)
+    selected_date = st.date_input(
+        "Выберите дату рациона",
+        value=st.session_state.ration_date,
+        key="ration_date_input",
+    )
+    st.session_state.ration_date = selected_date
     date_str = selected_date.strftime("%Y-%m-%d")
 
     if data.get("targets_changed"):
@@ -31,69 +39,148 @@ def show_ration_screen(data: dict, go_to):
                 st.rerun()
 
     targets = data["targets"]
-    day_entries = get_day_diary(date_str)
-    
+    day_entries = list(get_day_diary(date_str, data))
+
     eaten_kcal = sum(item["kcal"] for item in day_entries)
     eaten_p = round(sum(item["protein"] for item in day_entries), 1)
     eaten_f = round(sum(item["fat"] for item in day_entries), 1)
     eaten_c = round(sum(item["carbs"] for item in day_entries), 1)
 
     st.subheader(f"Норма на {date_str}")
-    progress_val = min(eaten_kcal / max(targets["kcal"], 1), 1.0)
-    st.progress(progress_val, text=f"Выполнено: {eaten_kcal} из {targets['kcal']} ккал ({round(progress_val * 100)}%)")
-    
-    with st.container(border=True):
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Калории", f"{eaten_kcal} / {targets['kcal']}", f"Осталось: {targets['kcal'] - eaten_kcal}")
-        m2.metric("Белки", f"{eaten_p} / {targets['protein']} г")
-        m3.metric("Жиры", f"{eaten_f} / {targets['fat']} г")
-        m4.metric("Углеводы", f"{eaten_c} / {targets['carbs']} г")
+    target_kcal = max(int(targets.get("kcal", 0)), 1)
+    render_macro_ring_card(
+        eaten_kcal=eaten_kcal,
+        target_kcal=target_kcal,
+        protein_g=eaten_p,
+        target_protein_g=targets.get("protein", 0),
+        fat_g=eaten_f,
+        target_fat_g=targets.get("fat", 0),
+        carbs_g=eaten_c,
+        target_carbs_g=targets.get("carbs", 0),
+    )
 
+    # Трекер воды
+    weight_kg = float(data.get("profile", {}).get("weight", 60.0) or 60.0)
+    water_target = max(int(round(weight_kg * 30 / 50) * 50), 1200)
+    water_eaten = get_day_water(date_str, data)
+    water_pct = min(water_eaten / max(water_target, 1), 1.0)
+
+    with st.container(border=True):
+        st.markdown(f"**Водный баланс:** {water_eaten} / {water_target} мл ({round(water_pct * 100)}%)")
+        st.progress(water_pct)
+
+        w_c1, w_c2, w_c3 = st.columns([1, 1, 1])
+        with w_c1:
+            if st.button("+ 250 мл", key=f"w_250_{date_str}", use_container_width=True):
+                save_day_water(date_str, water_eaten + 250, data)
+                st.rerun()
+        with w_c2:
+            if st.button("+ 500 мл", key=f"w_500_{date_str}", use_container_width=True):
+                save_day_water(date_str, water_eaten + 500, data)
+                st.rerun()
+        with w_c3:
+            if st.button("Сбросить", key=f"w_reset_{date_str}", use_container_width=True):
+                save_day_water(date_str, 0, data)
+                st.rerun()
+
+        wc_in, wc_btn = st.columns([2, 1], vertical_alignment="bottom")
+        custom_ml = wc_in.number_input(
+            "Свой объем (мл)",
+            min_value=10,
+            max_value=5000,
+            value=None,
+            step=50,
+            placeholder="Например: 330",
+            key=f"w_custom_in_{date_str}",
+        )
+        with wc_btn:
+            if st.button("Добавить мл", key=f"w_custom_btn_{date_str}", use_container_width=True):
+                if custom_ml and custom_ml > 0:
+                    save_day_water(date_str, water_eaten + int(custom_ml), data)
+                    st.rerun()
     st.subheader("Ваш рацион на этот день")
+
+    yesterday_str = (selected_date - timedelta(days=1)).strftime("%Y-%m-%d")
+    yesterday_entries = get_day_diary(yesterday_str, data)
+    if yesterday_entries:
+        if st.button(
+            f"Скопировать рацион со вчера ({yesterday_str})",
+            key=f"copy_yest_{date_str}",
+            use_container_width=True,
+        ):
+            copied = [item.copy() for item in yesterday_entries]
+            save_day_diary(date_str, day_entries + copied, data)
+            st.success("Вчерашний рацион добавлен в сегодняшний день")
+            st.rerun()
+
     if day_entries:
         for idx, entry in enumerate(day_entries):
             with st.container(border=True):
                 st.markdown(
-                    f"**{entry['meal']}**: {entry['name']} — {entry['grams']} г  \n"
+                    f"**{entry['meal']}**: {entry['name']} — **{entry['grams']} г**  \n"
                     f"{entry['kcal']} ккал | Белки: {entry['protein']} г | Жиры: {entry['fat']} г | Углеводы: {entry['carbs']} г"
                 )
-                if st.button("Удалить блюдо из дня", key=f"del_{date_str}_{idx}"):
-                    day_entries.pop(idx)
-                    save_day_diary(date_str, day_entries)
-                    st.rerun()
+
+                act_col1, act_col2, act_col3 = st.columns([1.4, 1.1, 1.2], vertical_alignment="bottom")
+                new_grams = act_col1.number_input(
+                    "Вес (г)",
+                    min_value=5,
+                    max_value=3000,
+                    value=int(entry["grams"]),
+                    step=5,
+                    key=f"edit_g_{date_str}_{idx}",
+                    label_visibility="collapsed",
+                )
+                with act_col2:
+                    if st.button("Изменить вес", key=f"upd_g_{date_str}_{idx}", use_container_width=True):
+                        old_g = max(float(entry["grams"] or 100), 1.0)
+                        ratio = float(new_grams) / old_g
+                        entry["grams"] = int(new_grams)
+                        entry["kcal"] = round(float(entry["kcal"]) * ratio)
+                        entry["protein"] = round(float(entry["protein"]) * ratio, 1)
+                        entry["fat"] = round(float(entry["fat"]) * ratio, 1)
+                        entry["carbs"] = round(float(entry["carbs"]) * ratio, 1)
+                        save_day_diary(date_str, day_entries, data)
+                        st.rerun()
+                with act_col3:
+                    if st.button("Удалить", key=f"del_{date_str}_{idx}", use_container_width=True):
+                        day_entries.pop(idx)
+                        save_day_diary(date_str, day_entries, data)
+                        st.rerun()
 
         with st.expander("Скопировать весь день или отдельное блюдо на другую дату"):
             copy_mode = st.radio(
                 "Что скопировать?",
                 ["Весь рацион дня", "Одно выбранное блюдо"],
-                horizontal=True
+                horizontal=True,
             )
             dish_to_copy = None
             if copy_mode == "Одно выбранное блюдо":
                 sel_idx = st.selectbox(
                     "Выберите блюдо:",
                     list(range(len(day_entries))),
-                    format_func=lambda i: f"{day_entries[i]['meal']}: {day_entries[i]['name']} ({day_entries[i]['grams']} г)"
+                    format_func=lambda i: f"{day_entries[i]['meal']}: {day_entries[i]['name']} ({day_entries[i]['grams']} г)",
                 )
                 dish_to_copy = day_entries[sel_idx].copy()
 
             target_copy_date = st.date_input(
                 "На какую дату скопировать?",
                 value=selected_date + timedelta(days=1),
-                key=f"copy_date_{date_str}"
+                key=f"copy_date_{date_str}",
             )
             target_date_str = target_copy_date.strftime("%Y-%m-%d")
 
             if st.button("Скопировать на выбранную дату", type="primary", use_container_width=True):
-                existing_target = get_day_diary(target_date_str)
+                existing_target = list(get_day_diary(target_date_str, data))
                 if copy_mode == "Весь рацион дня":
                     copied_items = [item.copy() for item in day_entries]
-                    save_day_diary(target_date_str, existing_target + copied_items)
+                    save_day_diary(target_date_str, existing_target + copied_items, data)
                     st.success(f"Весь рацион скопирован на {target_date_str}")
-                else:
+                elif dish_to_copy is not None:
                     existing_target.append(dish_to_copy)
-                    save_day_diary(target_date_str, existing_target)
+                    save_day_diary(target_date_str, existing_target, data)
                     st.success(f"Блюдо «{dish_to_copy['name']}» скопировано на {target_date_str}")
+                st.rerun()
     else:
         st.info("На эту дату пока нет добавленных блюд.")
 
@@ -131,7 +218,7 @@ def show_ration_screen(data: dict, go_to):
                 totals_by_item = {}
                 curr_d = shop_start
                 while curr_d <= shop_end:
-                    d_entries = get_day_diary(curr_d.strftime("%Y-%m-%d"))
+                    d_entries = get_day_diary(curr_d.strftime("%Y-%m-%d"), data)
                     for item in d_entries:
                         name = item["name"]
                         totals_by_item[name] = totals_by_item.get(name, 0) + item["grams"]
@@ -150,7 +237,7 @@ def show_ration_screen(data: dict, go_to):
                     st.text_area(
                         "Текст списка (можно скопировать в заметки):",
                         value="\n".join(text_lines),
-                        height=130
+                        height=130,
                     )
 
     if st.session_state.open_week_dash:
@@ -159,13 +246,13 @@ def show_ration_screen(data: dict, go_to):
             for offset in range(6, -1, -1):
                 d_obj = selected_date - timedelta(days=offset)
                 d_s = d_obj.strftime("%Y-%m-%d")
-                entries = get_day_diary(d_s)
+                entries = get_day_diary(d_s, data)
                 week_rows.append({
                     "Дата": d_obj.strftime("%d.%m"),
                     "Калории": sum(x["kcal"] for x in entries),
                     "Белки": round(sum(x["protein"] for x in entries), 1),
                     "Жиры": round(sum(x["fat"] for x in entries), 1),
-                    "Углеводы": round(sum(x["carbs"] for x in entries), 1)
+                    "Углеводы": round(sum(x["carbs"] for x in entries), 1),
                 })
             df_week = pd.DataFrame(week_rows)
 
@@ -177,19 +264,19 @@ def show_ration_screen(data: dict, go_to):
                 x="Дата",
                 y="Калории",
                 text="Калории",
-                title="Калорийность за последние 7 дней"
+                title="Калорийность за последние 7 дней",
             )
-            fig.update_traces(marker_color="#9C6B84", textposition="outside")
+            fig.update_traces(marker_color="#2A8574", textposition="outside")
             fig.add_hline(
                 y=targets["kcal"],
                 line_dash="dash",
-                line_color="#4A313D",
-                annotation_text=f"Цель: {targets['kcal']} ккал"
+                line_color="#16211F",
+                annotation_text=f"Цель: {targets['kcal']} ккал",
             )
             fig.update_layout(
-                plot_bgcolor="#FAF6F2",
-                paper_bgcolor="#EFE7DF",
-                yaxis_range=[0, max(df_week["Калории"].max(), targets["kcal"]) * 1.2]
+                plot_bgcolor="rgba(255,255,255,0.45)",
+                paper_bgcolor="rgba(255,255,255,0)",
+                yaxis_range=[0, max(df_week["Калории"].max(), targets["kcal"]) * 1.2],
             )
             st.plotly_chart(fig, use_container_width=True)
 

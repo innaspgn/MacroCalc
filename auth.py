@@ -1,9 +1,8 @@
+import hashlib
 import json
 import os
-import hashlib
 import streamlit as st
-import gspread
-from google.oauth2.service_account import Credentials
+from storage import get_gsheet_client
 
 USERS_FILE = "users.json"
 
@@ -11,23 +10,13 @@ def _hash_password(password: str) -> str:
     return hashlib.sha256(password.strip().encode("utf-8")).hexdigest()
 
 def _get_users_worksheet():
-    if "gcp_service_account" not in st.secrets or "sheet_url" not in st.secrets:
-        st.error("В Secrets не найдены sheet_url или gcp_service_account")
+    sh = get_gsheet_client()
+    if sh is None:
         return None
     try:
-        base = "https://www." + "googleapis.com" + "/auth/"
-        scopes = [base + "spreadsheets", base + "drive"]
-
-        creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
-        client = gspread.authorize(creds)
-        sh = client.open_by_url(st.secrets["sheet_url"])
-        try:
-            return sh.worksheet("users")
-        except Exception:
-            return sh.add_worksheet(title="users", rows=100, cols=5)
-    except Exception as e:
-        st.error(f"Ошибка подключения к Google Таблице: {e}")
-        return None
+        return sh.worksheet("users")
+    except Exception:
+        return sh.add_worksheet(title="users", rows=100, cols=5)
 
 def load_users() -> dict:
     ws = _get_users_worksheet()
@@ -100,6 +89,7 @@ def render_auth_screen():
                         st.session_state.display_name = new_name.strip()
                         st.success("Аккаунт создан")
                         st.rerun()
+
 def update_user_credentials(username: str, new_display_name: str, new_password: str = "") -> tuple[bool, str]:
     users = load_users()
     if username not in users:
@@ -113,6 +103,7 @@ def update_user_credentials(username: str, new_display_name: str, new_password: 
         users[username]["password"] = _hash_password(new_password)
     save_users(users)
     return True, "Данные аккаунта обновлены"
+
 def delete_user_account(username: str):
     users = load_users()
     if username in users:

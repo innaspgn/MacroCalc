@@ -1,12 +1,21 @@
+import copy
+import hashlib
 import json
 import os
-import copy
+import re
 from datetime import datetime
-import streamlit as st
+
 import gspread
+import streamlit as st
 from google.oauth2.service_account import Credentials
 
+SHEETS_SCOPES = [
+    "https://googleapis.com",
+    "https://googleapis.com",
+]
+
 DEFAULT_DATA = {
+    "schema_version": 1,
     "onboarded": False,
     "targets_changed": False,
     "profile": {
@@ -17,107 +26,200 @@ DEFAULT_DATA = {
         "activity": "Легкая активность (1–3 легкие тренировки в неделю или прогулки)",
         "goal": "Рекомпозиция",
         "hormones": "Нет особенностей",
-        "takes_meds": False
+        "takes_meds": False,
     },
     "targets": {
         "kcal": 2000,
         "protein": 100,
         "fat": 60,
-        "carbs": 250
+        "carbs": 250,
     },
     "measurements": [],
     "dishes": [],
-    "diary_by_date": {}
+    "diary_by_date": {},
+    "water_by_date": {},
+    "workouts_by_date": {},
 }
 
-def _current_user() -> str:
-    return st.session_state.get("current_user", "default")
 
-def _get_gsheet():
+def _current_user() -> str:
+    raw = st.session_state.get("current_user", "default")
+    return _sanitize_username(raw)
+
+
+def _sanitize_username(username: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", (username or "default").strip().lower())
+    return cleaned[:40] or "default"
+
+
+def _sheet_title_for_user(username: str) -> str:
+    safe = _sanitize_username(username)
+    digest = hashlib.sha256(username.encode("utf-8")).hexdigest()[:6]
+    prefix = f"d_{digest}_"
+    return f"{prefix}{safe}"[:30]
+
+
+def get_gsheet_client():
     try:
         if "gcp_service_account" not in st.secrets or "sheet_url" not in st.secrets:
             return None
-        base = "https://www." + "googleapis.com" + "/auth/"
-        scopes = [base + "spreadsheets", base + "drive"]
-
-        creds = Credentials.from_service_account_info(st.secrets["gcp_service_account"], scopes=scopes)
+        creds = Credentials.from_service_account_info(
+            st.secrets["gcp_service_account"],
+            scopes=SHEETS_SCOPES,
+        )
         client = gspread.authorize(creds)
         return client.open_by_url(st.secrets["sheet_url"])
     except Exception:
         return None
 
-def load_data():
-    user = _current_user()
-    sh = _get_gsheet()
+
+def _normalize_data(raw_data: dict | None) -> dict:
+    data = copy.deepcopy(DEFAULT_DATA)
+    if not isinstance(raw_data, dict):
+        return data
+
+    for key, default_val in DEFAULT_DATA.items():
+        if key not in raw_data:
+            continue
+        if isinstance(default_val, dict) and isinstance(raw_data[key], dict):
+            merged = copy.deepcopy(default_val)
+            merged.update(raw_data[key])
+            data[key] = merged
+        else:
+            data[key] = raw_data[key]
+
+    data["schema_version"] = DEFAULT_DATA["schema_version"]
+    return data
+
+
+def _local_user_file(username: str) -> str:
+    return f"user_data_{_sanitize_username(username)}.json"
+
+
+def invalidate_data_cache(username: str | None = None):
+    cache = st.session_state.get("_data_cache")
+    if not isinstance(cache, dict):
+        return
+    if username is None:
+        cache.clear()
+    else:
+        cache.pop(username, None)
+
+
+def load_data(force_reload: bool = False) -> dict:
+    user = st.session_state.get("current_user", "default")
+    cache = st.session_state.setdefault("_data_cache", {})
+    if not force_reload and user in cache:
+        return cache[user]
+
+    sh = get_gsheet_client()
     if sh is not None:
-        ws_name = f"data_{user}"[:30]
+        ws_name = _sheet_title_for_user(user)
         try:
             ws = sh.worksheet(ws_name)
             raw = ws.acell("A1").value
             if raw:
-                data = json.loads(raw)
-                for k, v in DEFAULT_DATA.items():
-                    if k not in data:
-                        data[k] = copy.deepcopy(v)
+                data = _normalize_data(json.loads(raw))
+                cache[user] = data
                 return data
         except Exception:
             pass
-        fresh = copy.deepcopy(DEFAULT_DATA)
-        save_data(fresh)
+        fresh = _normalize_data(None)
+        save_data(fresh, username=user)
         return fresh
 
-    file_path = f"user_data_{user}.json"
+    file_path = _local_user_file(user)
     if not os.path.exists(file_path):
-        fresh = copy.deepcopy(DEFAULT_DATA)
-        save_data(fresh)
+        fresh = _normalize_data(None)
+        save_data(fresh, username=user)
         return fresh
+
     with open(file_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    for k, v in DEFAULT_DATA.items():
-        if k not in data:
-            data[k] = copy.deepcopy(v)
+        data = _normalize_data(json.load(f))
+    cache[user] = data
     return data
 
-def save_data(data):
-    user = _current_user()
-    sh = _get_gsheet()
+
+def save_data(data: dict, username: str | None = None):
+    user = username or st.session_state.get("current_user", "default")
+    normalized = _normalize_data(data)
+
+    cache = st.session_state.setdefault("_data_cache", {})
+    cache[user] = normalized
+
+    sh = get_gsheet_client()
     if sh is not None:
-        ws_name = f"data_{user}"[:30]
+        ws_name = _sheet_title_for_user(user)
         try:
             ws = sh.worksheet(ws_name)
         except Exception:
             ws = sh.add_worksheet(title=ws_name, rows=10, cols=5)
-        ws.update("A1", [[json.dumps(data, ensure_ascii=False)]])
+        ws.update("A1", [[json.dumps(normalized, ensure_ascii=False)]])
         return
 
-    file_path = f"user_data_{user}.json"
+    file_path = _local_user_file(user)
     with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
+        json.dump(normalized, f, ensure_ascii=False, indent=4)
 
-def add_measurement(record: dict):
-    data = load_data()
-    record["date"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    data["measurements"].append(record)
-    data["profile"]["weight"] = record["weight"]
-    save_data(data)
 
-def add_dish(dish: dict):
-    data = load_data()
-    data["dishes"].append(dish)
-    save_data(data)
+def add_measurement(record: dict, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    entry = dict(record)
+    entry["date"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    current["measurements"].append(entry)
+    current["profile"]["weight"] = entry["weight"]
+    save_data(current)
+    return current
 
-def get_day_diary(date_str: str) -> list:
-    data = load_data()
-    return data["diary_by_date"].get(date_str, [])
 
-def save_day_diary(date_str: str, entries: list):
-    data = load_data()
-    data["diary_by_date"][date_str] = entries
-    save_data(data)
+def add_dish(dish: dict, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    current["dishes"].append(dict(dish))
+    save_data(current)
+    return current
+
+
+def get_day_diary(date_str: str, data: dict | None = None) -> list:
+    current = data if data is not None else load_data()
+    return current["diary_by_date"].get(date_str, [])
+
+
+def save_day_diary(date_str: str, entries: list, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    current["diary_by_date"][date_str] = entries
+    save_data(current)
+    return current
+
+
+def get_day_water(date_str: str, data: dict | None = None) -> int:
+    current = data if data is not None else load_data()
+    return int(current.get("water_by_date", {}).get(date_str, 0))
+
+
+def save_day_water(date_str: str, ml: int, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    current.setdefault("water_by_date", {})[date_str] = max(0, int(ml))
+    save_data(current)
+    return current
+
+
+def get_day_workouts(date_str: str, data: dict | None = None) -> list:
+    current = data if data is not None else load_data()
+    return current.get("workouts_by_date", {}).get(date_str, [])
+
+
+def save_day_workouts(date_str: str, entries: list, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    current.setdefault("workouts_by_date", {})[date_str] = entries
+    save_data(current)
+    return current
+
+
 def delete_user_data(username: str):
-    sh = _get_gsheet()
+    invalidate_data_cache(username)
+    sh = get_gsheet_client()
     if sh is not None:
-        ws_name = f"data_{username}"[:30]
+        ws_name = _sheet_title_for_user(username)
         try:
             ws = sh.worksheet(ws_name)
             sh.del_worksheet(ws)
@@ -125,30 +227,6 @@ def delete_user_data(username: str):
             pass
         return
 
-    file_path = f"user_data_{username}.json"
+    file_path = _local_user_file(username)
     if os.path.exists(file_path):
         os.remove(file_path)
-def add_custom_ingredient(ing_dict: dict):
-    data = load_data()
-    if "custom_ingredients" not in data:
-        data["custom_ingredients"] = []
-    data["custom_ingredients"] = [
-        x for x in data["custom_ingredients"]
-        if x["name"].strip().lower() != ing_dict["name"].strip().lower()
-    ]
-    data["custom_ingredients"].append(ing_dict)
-    save_data(data)
-def delete_custom_ingredient(ing_name: str):
-    data = load_data()
-    target = ing_name.strip().lower()
-    if "custom_ingredients" in data:
-        data["custom_ingredients"] = [
-            x for x in data["custom_ingredients"]
-            if x["name"].strip().lower() != target
-        ]
-    if "dishes" in data:
-        data["dishes"] = [
-            d for d in data["dishes"]
-            if d["name"].strip().lower() != target
-        ]
-    save_data(data)

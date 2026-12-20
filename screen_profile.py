@@ -1,159 +1,185 @@
-import streamlit as st
+from datetime import date, timedelta
+
 import pandas as pd
 import plotly.express as px
-from storage import add_measurement, save_data, delete_user_data
-from nutrition_logic import calculate_bmi
-from auth import update_user_credentials, delete_user_account
+import streamlit as st
 
-FIELD_LABELS = {
-    "date": "Дата замера",
-    "weight": "Вес (кг)",
-    "chest": "Обхват груди (см)",
-    "under_chest": "Под грудью (см)",
-    "waist": "Талия (см)",
-    "hips": "Бедра (см)",
-    "thigh_left": "Левая ляжка (см)",
-    "thigh_right": "Правая ляжка (см)",
-    "arm": "Рука (см)",
-    "note": "Заметка о самочувствии"
-}
+from nutrition_logic import calculate_targets
+from storage import add_measurement, get_day_diary, get_day_water, save_data
+
+
+def _compute_targets_from_profile(profile: dict) -> dict:
+    res = calculate_targets(profile)
+    return {
+        "kcal": int(res["kcal"]),
+        "protein": int(res["protein"]),
+        "fat": int(res["fat"]),
+        "carbs": int(res["carbs"]),
+    }
+
 
 def show_profile_screen(data: dict, go_to):
-    if st.button("Вернуться к рациону"):
-        go_to("ration")
-        
-    st.subheader("Мой профиль и динамика параметров")
-    p = data["profile"]
-    bmi, bmi_status = calculate_bmi(p["weight"], p["height"])
-    
+    st.subheader("Мой профиль и динамика")
+
+    profile = data.get("profile", {})
+    targets = data.get("targets", {})
+    curr_weight = float(profile.get("weight", 60.0) or 60.0)
+
     with st.container(border=True):
-        c1, c2 = st.columns(2)
-        c1.metric("Текущий вес", f"{p['weight']} кг")
-        c2.metric("Рост и возраст", f"{p['height']} см / {p['age']} лет")
-        c3, c4 = st.columns(2)
-        c3.metric("Индекс массы тела (ИМТ)", f"{bmi} ({bmi_status})")
-        c4.metric("Цель от тренировок", p["goal"])
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Текущий вес", f"{curr_weight:.1f} кг")
+        c2.metric("Норма ккал", f"{targets.get('kcal', 0)}")
+        c3.metric("Б / Ж / У", f"{targets.get('protein', 0)}/{targets.get('fat', 0)}/{targets.get('carbs', 0)}")
+        c4.metric("Цель", str(profile.get("goal", "—")))
 
-    # Переключатели для раскрытия форм по нажатию на прямоугольные кнопки
-    if "open_new_measure" not in st.session_state:
-        st.session_state.open_new_measure = False
-    if "open_acc_settings" not in st.session_state:
-        st.session_state.open_acc_settings = False
-    if "open_del_profile" not in st.session_state:
-        st.session_state.open_del_profile = False
+        if st.button("Пересчитать КБЖУ заново (изменить цель / активность)", use_container_width=True):
+            go_to("calc")
 
-    # Отдельная прямоугольная кнопка сразу под карточкой профиля (без тонких линий)
-    if st.button("Новые замеры тела", type="primary", use_container_width=True):
-        st.session_state.open_new_measure = not st.session_state.open_new_measure
-
-    if st.session_state.open_new_measure:
+    recalc_targets = _compute_targets_from_profile(profile)
+    kcal_diff = recalc_targets["kcal"] - int(targets.get("kcal", 0))
+    if abs(kcal_diff) >= 15:
         with st.container(border=True):
-            with st.form("profile_new_measure"):
-                w = st.number_input("Вес (кг)", value=float(p["weight"]), step=0.1)
-                chest = st.number_input("Обхват груди (см)", min_value=0.0, step=0.5)
-                under_chest = st.number_input("Под грудью (см)", min_value=0.0, step=0.5)
-                waist = st.number_input("Талия (см)", min_value=0.0, step=0.5)
-                hips = st.number_input("Бедра (см)", min_value=0.0, step=0.5)
-                thigh_l = st.number_input("Левая ляжка (см)", min_value=0.0, step=0.5)
-                thigh_r = st.number_input("Правая ляжка (см)", min_value=0.0, step=0.5)
-                arm = st.number_input("Рука (см)", min_value=0.0, step=0.5)
-                note = st.text_input("Заметка о самочувствии (например: после тренировки, день цикла)")
-                
-                if st.form_submit_button("Сохранить замеры", use_container_width=True):
-                    add_measurement({
-                        "weight": w, "chest": chest, "under_chest": under_chest,
-                        "waist": waist, "hips": hips, "thigh_left": thigh_l,
-                        "thigh_right": thigh_r, "arm": arm, "note": note.strip()
-                    })
-                    st.session_state.open_new_measure = False
-                    st.success("Замеры и заметка сохранены")
-                    st.rerun()
-
-    if data["measurements"]:
-        st.subheader("История замеров")
-        df_m = pd.DataFrame(data["measurements"])
-        if "note" not in df_m.columns:
-            df_m["note"] = ""
-        cols_order = ["date", "weight", "chest", "under_chest", "waist", "hips", "thigh_left", "thigh_right", "arm", "note"]
-        existing_cols = [c for c in cols_order if c in df_m.columns]
-        df_ru = df_m[existing_cols].rename(columns=FIELD_LABELS)
-        
-        st.dataframe(df_ru, use_container_width=True, hide_index=True)
-        
-        if len(df_m) > 1:
-            st.subheader("График изменения параметра")
-            plot_options = [c for c in cols_order if c not in ["date", "note"] and c in df_m.columns]
-            selected_key = st.selectbox(
-                "Выберите параметр для графика:",
-                plot_options,
-                format_func=lambda k: FIELD_LABELS[k]
+            st.info(
+                f"Под ваш текущий вес (**{curr_weight:.1f} кг**) расчетная норма составляет "
+                f"**{recalc_targets['kcal']} ккал** (Б: {recalc_targets['protein']} г · "
+                f"Ж: {recalc_targets['fat']} г · У: {recalc_targets['carbs']} г) "
+                f"вместо текущих **{targets.get('kcal', 0)} ккал**."
             )
-            fig = px.line(
-                df_ru,
-                x="Дата замера",
-                y=FIELD_LABELS[selected_key],
-                hover_data=["Заметка о самочувствии"],
-                markers=True,
-                title=f"Динамика: {FIELD_LABELS[selected_key]}"
-            )
-            fig.update_traces(line_color="#7D5A73", marker_color="#9C6B84")
-            fig.update_layout(plot_bgcolor="#FAF6F2", paper_bgcolor="#F7F3EE")
-            st.plotly_chart(fig, use_container_width=True)
-            
-        with st.expander("Удаление отдельного замера"):
-            records = data["measurements"]
-            options_idx = list(range(len(records)))
-            del_idx = st.selectbox(
-                "Выберите запись для удаления:",
-                options_idx,
-                format_func=lambda i: f"{records[i]['date']} — Вес: {records[i]['weight']} кг ({records[i].get('note', '')})"
-            )
-            if st.button("Удалить выбранный замер"):
-                records.pop(del_idx)
-                data["measurements"] = records
+            if st.button("Обновить норму КБЖУ под текущий вес", type="primary", use_container_width=True):
+                data["targets"] = recalc_targets
+                data["targets_changed"] = True
                 save_data(data)
-                st.success("Запись удалена")
+                st.success("Суточная норма КБЖУ обновлена под текущий вес!")
                 st.rerun()
 
-    # Две вытянутые прямоугольные кнопки рядом друг с другом
-    st.write("")
-    col_acc, col_del = st.columns(2)
-    with col_acc:
-        if st.button("Настройки аккаунта", use_container_width=True):
-            st.session_state.open_acc_settings = not st.session_state.open_acc_settings
-            st.session_state.open_del_profile = False
-    with col_del:
-        if st.button("Удаление профиля", use_container_width=True):
-            st.session_state.open_del_profile = not st.session_state.open_del_profile
-            st.session_state.open_acc_settings = False
+    tab_meas, tab_stats = st.tabs([
+        "Замеры тела и вес",
+        "Статистика питания (14 дней)",
+    ])
 
-    if st.session_state.open_acc_settings:
-        with st.container(border=True):
-            with st.form("account_settings_form"):
-                curr_name = st.session_state.get("display_name", "")
-                new_name = st.text_input("Отображаемое имя", value=curr_name)
-                new_pwd = st.text_input("Новый пароль (оставьте пустым, если не меняете)", type="password")
-                confirm_pwd = st.text_input("Повторите новый пароль", type="password")
-                
-                if st.form_submit_button("Обновить данные аккаунта", use_container_width=True):
-                    if new_pwd and new_pwd != confirm_pwd:
-                        st.error("Новые пароли не совпадают")
-                    else:
-                        ok, msg = update_user_credentials(st.session_state.current_user, new_name, new_pwd)
-                        if ok:
-                            st.session_state.open_acc_settings = False
-                            st.success(msg)
-                            st.rerun()
-                        else:
-                            st.error(msg)
+    with tab_meas:
+        with st.form("add_measurement_form"):
+            st.write("Записать новые параметры:")
+            m_col1, m_col2 = st.columns(2)
+            w_val = m_col1.number_input("Вес (кг)", min_value=30.0, max_value=250.0, value=curr_weight, step=0.1)
+            waist_val = m_col2.number_input("Талия (см)", min_value=0.0, max_value=200.0, value=None, step=0.5, placeholder="0")
+            hips_val = m_col1.number_input("Бедра (см)", min_value=0.0, max_value=200.0, value=None, step=0.5, placeholder="0")
+            chest_val = m_col2.number_input("Грудь (см)", min_value=0.0, max_value=200.0, value=None, step=0.5, placeholder="0")
 
-    if st.session_state.open_del_profile:
-        with st.container(border=True):
-            st.warning("Внимание: будут безвозвратно удалены ваш аккаунт, замеры, книга блюд и весь дневник питания.")
-            confirm_del = st.checkbox("Я подтверждаю полное удаление моего профиля")
-            if st.button("Удалить профиль навсегда", disabled=not confirm_del, use_container_width=True):
-                uname = st.session_state.current_user
-                delete_user_data(uname)
-                delete_user_account(uname)
-                st.session_state.clear()
+            auto_update_kcal = st.checkbox(
+                "Сразу пересчитать норму КБЖУ под новый вес",
+                value=True,
+            )
+
+            if st.form_submit_button("Сохранить замер", type="primary", use_container_width=True):
+                record = {"weight": round(float(w_val), 1)}
+                if waist_val and waist_val > 0:
+                    record["waist"] = round(float(waist_val), 1)
+                if hips_val and hips_val > 0:
+                    record["hips"] = round(float(hips_val), 1)
+                if chest_val and chest_val > 0:
+                    record["chest"] = round(float(chest_val), 1)
+
+                updated_data = add_measurement(record, data)
+                if auto_update_kcal:
+                    new_t = _compute_targets_from_profile(updated_data["profile"])
+                    if new_t != updated_data.get("targets"):
+                        updated_data["targets"] = new_t
+                        updated_data["targets_changed"] = True
+                        save_data(updated_data)
+
+                data.clear()
+                data.update(updated_data)
+                st.success("Замер сохранен!")
                 st.rerun()
+        measurements = data.get("measurements", [])
+        if measurements:
+            df_m = pd.DataFrame(measurements)
+            if "weight" in df_m.columns and len(df_m) >= 1:
+                fig_w = px.line(
+                    df_m,
+                    x="date",
+                    y="weight",
+                    markers=True,
+                    title="Динамика веса (кг)",
+                )
+                fig_w.update_traces(line_color="#2A8574", marker_size=8)
+                fig_w.update_layout(
+                    plot_bgcolor="rgba(255,255,255,0.45)",
+                    paper_bgcolor="rgba(255,255,255,0)",
+                    xaxis_title="Дата",
+                    yaxis_title="Вес (кг)",
+                )
+                st.plotly_chart(fig_w, use_container_width=True)
+
+            rename_map = {
+                "date": "Дата",
+                "weight": "Вес (кг)",
+                "waist": "Талия (см)",
+                "hips": "Бедра (см)",
+                "chest": "Грудь (см)",
+            }
+            cols_present = [c for c in rename_map if c in df_m.columns]
+            st.dataframe(
+                df_m[cols_present].iloc[::-1].rename(columns=rename_map),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.info("Пока нет сохраненных замеров. Добавьте первый замер выше.")
+
+    with tab_stats:
+        today = date.today()
+        rows_14 = []
+        for offset in range(13, -1, -1):
+            d_obj = today - timedelta(days=offset)
+            d_s = d_obj.strftime("%Y-%m-%d")
+            entries = get_day_diary(d_s, data)
+            water_ml = get_day_water(d_s, data)
+            rows_14.append({
+                "Дата": d_obj.strftime("%d.%m"),
+                "Полная дата": d_s,
+                "Калории": sum(x["kcal"] for x in entries),
+                "Белки (г)": round(sum(x["protein"] for x in entries), 1),
+                "Жиры (г)": round(sum(x["fat"] for x in entries), 1),
+                "Углеводы (г)": round(sum(x["carbs"] for x in entries), 1),
+                "Вода (мл)": water_ml,
+            })
+
+        df_14 = pd.DataFrame(rows_14)
+        active_days = df_14[df_14["Калории"] > 0]
+        avg_14 = round(active_days["Калории"].mean()) if not active_days.empty else 0
+        avg_water = round(df_14["Вода (мл)"].mean())
+        target_k = int(targets.get("kcal", 2000))
+
+        s1, s2, s3 = st.columns(3)
+        s1.metric("Среднее (активные дни)", f"{avg_14} ккал")
+        s2.metric("Дней с записями", f"{len(active_days)} из 14")
+        s3.metric("Вода в среднем", f"{avg_water} мл/день")
+
+        fig_14 = px.bar(
+            df_14,
+            x="Дата",
+            y="Калории",
+            text="Калории",
+            title="Калорийность за последние 14 дней",
+        )
+        fig_14.update_traces(marker_color="#2A8574", textposition="outside")
+        fig_14.add_hline(
+            y=target_k,
+            line_dash="dash",
+            line_color="#16211F",
+            annotation_text=f"Цель: {target_k} ккал",
+        )
+        fig_14.update_layout(
+            plot_bgcolor="rgba(255,255,255,0.45)",
+            paper_bgcolor="rgba(255,255,255,0)",
+            yaxis_range=[0, max(df_14["Калории"].max(), target_k) * 1.22],
+        )
+        st.plotly_chart(fig_14, use_container_width=True)
+
+        st.dataframe(
+            df_14.drop(columns=["Полная дата"]).iloc[::-1],
+            use_container_width=True,
+            hide_index=True,
+        )
