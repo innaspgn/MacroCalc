@@ -43,11 +43,17 @@ def inject_ui_transitions() -> None:
             color: var(--ink-main) !important;
         }
 
-        [data-testid="stHeader"] {
-            background: rgba(237, 243, 241, 0.45) !important;
-            backdrop-filter: blur(14px) !important;
-            -webkit-backdrop-filter: blur(14px) !important;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.4) !important;
+        /* Скрываем стандартную шапку, меню и плашку Streamlit */
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        [data-testid="stStatusWidget"],
+        #MainMenu,
+        footer,
+        .stAppDeployButton,
+        [data-testid="manage-app-button"] {
+            display: none !important;
+            visibility: hidden !important;
         }
 
         section.main .block-container,
