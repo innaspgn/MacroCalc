@@ -15,7 +15,9 @@ from ui_components import inject_ui_transitions
 
 st.set_page_config(
     page_title="Дневник питания и тренировок",
+    page_icon="🌿",
     layout="centered",
+    initial_sidebar_state="collapsed",
 )
 
 inject_ui_transitions()
