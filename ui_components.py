@@ -1,5 +1,6 @@
 import html
 import streamlit as st
+import streamlit.components.v1 as components
 
 def inject_ui_transitions() -> None:
     st.markdown(
@@ -43,25 +44,34 @@ def inject_ui_transitions() -> None:
             color: var(--ink-main) !important;
         }
 
-        /* Скрываем стандартную шапку, меню и плашку Streamlit */
+        /* Полное скрытие шапки, футера и нижних бейджей Streamlit Cloud на ПК и телефоне */
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
         [data-testid="stDecoration"],
         [data-testid="stStatusWidget"],
+        [data-testid="stBottomBlockContainer"],
+        [data-testid="manage-app-button"],
+        [class*="viewerBadge"],
+        [class*="profileContainer"],
+        [class*="StatusWidget"],
+        a[href*="streamlit.io"],
         #MainMenu,
         footer,
-        .stAppDeployButton,
-        [data-testid="manage-app-button"] {
+        .stAppDeployButton {
             display: none !important;
             visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            height: 0 !important;
+            width: 0 !important;
         }
 
         section.main .block-container,
         [data-testid="stMainBlockContainer"] {
             animation: screenFadeSlide 0.25s cubic-bezier(0.22, 1, 0.36, 1);
             max-width: 780px !important;
-            padding-top: 2rem !important;
-            padding-bottom: 3.5rem !important;
+            padding-top: 1.5rem !important;
+            padding-bottom: 3rem !important;
         }
 
         /* Главная общая стеклянная карточка страницы для ВСЕХ вкладок */
@@ -94,7 +104,6 @@ def inject_ui_transitions() -> None:
             font-weight: 700 !important;
             letter-spacing: -0.025em;
         }
-
         /* Вкладки (Tabs) */
         button[data-baseweb="tab"] {
             color: var(--ink-muted) !important;
@@ -111,6 +120,7 @@ def inject_ui_transitions() -> None:
         div[data-baseweb="tab-border"] {
             display: none !important;
         }
+
         /* Поля ввода */
         div[data-baseweb="input"],
         div[data-baseweb="select"] > div,
@@ -221,7 +231,6 @@ def inject_ui_transitions() -> None:
             color: var(--ink-muted) !important;
             background: transparent !important;
         }
-
         /* Карточка кольца калорий и полосок БЖУ */
         .macro-summary-card {
             display: flex;
@@ -359,6 +368,36 @@ def inject_ui_transitions() -> None:
         </style>
         """,
         unsafe_allow_html=True,
+    )
+
+    components.html(
+        """
+        <script>
+        (function() {
+            function hideBadges() {
+                try {
+                    const doc = window.parent.document;
+                    const selectors = [
+                        '[data-testid="manage-app-button"]',
+                        '[class*="viewerBadge"]',
+                        '[class*="profileContainer"]',
+                        'a[href*="streamlit.io"]',
+                        'footer'
+                    ];
+                    selectors.forEach(sel => {
+                        doc.querySelectorAll(sel).forEach(el => {
+                            el.style.setProperty('display', 'none', 'important');
+                        });
+                    });
+                } catch (e) {}
+            }
+            hideBadges();
+            setInterval(hideBadges, 800);
+        })();
+        </script>
+        """,
+        height=0,
+        width=0,
     )
 
 def render_macro_ring_card(
