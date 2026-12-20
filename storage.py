@@ -41,23 +41,15 @@ DEFAULT_DATA = {
     "workouts_by_date": {},
 }
 
-
-def _current_user() -> str:
-    raw = st.session_state.get("current_user", "default")
-    return _sanitize_username(raw)
-
-
 def _sanitize_username(username: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", (username or "default").strip().lower())
     return cleaned[:40] or "default"
-
 
 def _sheet_title_for_user(username: str) -> str:
     safe = _sanitize_username(username)
     digest = hashlib.sha256(username.encode("utf-8")).hexdigest()[:6]
     prefix = f"d_{digest}_"
     return f"{prefix}{safe}"[:30]
-
 
 def get_gsheet_client():
     try:
@@ -71,7 +63,6 @@ def get_gsheet_client():
         return client.open_by_url(st.secrets["sheet_url"])
     except Exception:
         return None
-
 
 def _normalize_data(raw_data: dict | None) -> dict:
     data = copy.deepcopy(DEFAULT_DATA)
@@ -91,10 +82,8 @@ def _normalize_data(raw_data: dict | None) -> dict:
     data["schema_version"] = DEFAULT_DATA["schema_version"]
     return data
 
-
 def _local_user_file(username: str) -> str:
     return f"user_data_{_sanitize_username(username)}.json"
-
 
 def invalidate_data_cache(username: str | None = None):
     cache = st.session_state.get("_data_cache")
@@ -104,7 +93,6 @@ def invalidate_data_cache(username: str | None = None):
         cache.clear()
     else:
         cache.pop(username, None)
-
 
 def load_data(force_reload: bool = False) -> dict:
     user = st.session_state.get("current_user", "default")
@@ -139,7 +127,6 @@ def load_data(force_reload: bool = False) -> dict:
     cache[user] = data
     return data
 
-
 def save_data(data: dict, username: str | None = None):
     user = username or st.session_state.get("current_user", "default")
     normalized = _normalize_data(data)
@@ -151,16 +138,18 @@ def save_data(data: dict, username: str | None = None):
     if sh is not None:
         ws_name = _sheet_title_for_user(user)
         try:
-            ws = sh.worksheet(ws_name)
-        except Exception:
-            ws = sh.add_worksheet(title=ws_name, rows=10, cols=5)
-        ws.update("A1", [[json.dumps(normalized, ensure_ascii=False)]])
+            try:
+                ws = sh.worksheet(ws_name)
+            except Exception:
+                ws = sh.add_worksheet(title=ws_name, rows=10, cols=5)
+            ws.update("A1", [[json.dumps(normalized, ensure_ascii=False)]])
+        except Exception as e:
+            st.warning(f"Ошибка сохранения в Google Таблицу: {e}")
         return
 
     file_path = _local_user_file(user)
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(normalized, f, ensure_ascii=False, indent=4)
-
 
 def add_measurement(record: dict, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
@@ -171,18 +160,15 @@ def add_measurement(record: dict, data: dict | None = None) -> dict:
     save_data(current)
     return current
 
-
 def add_dish(dish: dict, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
     current["dishes"].append(dict(dish))
     save_data(current)
     return current
 
-
 def get_day_diary(date_str: str, data: dict | None = None) -> list:
     current = data if data is not None else load_data()
     return current["diary_by_date"].get(date_str, [])
-
 
 def save_day_diary(date_str: str, entries: list, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
@@ -190,11 +176,9 @@ def save_day_diary(date_str: str, entries: list, data: dict | None = None) -> di
     save_data(current)
     return current
 
-
 def get_day_water(date_str: str, data: dict | None = None) -> int:
     current = data if data is not None else load_data()
     return int(current.get("water_by_date", {}).get(date_str, 0))
-
 
 def save_day_water(date_str: str, ml: int, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
@@ -202,18 +186,15 @@ def save_day_water(date_str: str, ml: int, data: dict | None = None) -> dict:
     save_data(current)
     return current
 
-
 def get_day_workouts(date_str: str, data: dict | None = None) -> list:
     current = data if data is not None else load_data()
     return current.get("workouts_by_date", {}).get(date_str, [])
-
 
 def save_day_workouts(date_str: str, entries: list, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
     current.setdefault("workouts_by_date", {})[date_str] = entries
     save_data(current)
     return current
-
 
 def delete_user_data(username: str):
     invalidate_data_cache(username)
