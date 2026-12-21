@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
@@ -11,11 +11,11 @@ from storage import (
     save_day_diary,
     save_day_water,
 )
-from ui_components import render_macro_ring_card
+from ui_components import render_macro_ring_card, render_water_bar
 
 def show_ration_screen(data: dict, go_to):
     if "ration_date" not in st.session_state:
-        st.session_state.ration_date = date.today()
+        st.session_state.ration_date = (datetime.now(timezone.utc) + timedelta(hours=5)).date()
 
     selected_date = st.date_input(
         "Выберите дату рациона",
@@ -59,15 +59,12 @@ def show_ration_screen(data: dict, go_to):
         target_carbs_g=targets.get("carbs", 0),
     )
 
-    # Трекер воды
     weight_kg = float(data.get("profile", {}).get("weight", 60.0) or 60.0)
     water_target = max(int(round(weight_kg * 30 / 50) * 50), 1200)
     water_eaten = get_day_water(date_str, data)
-    water_pct = min(water_eaten / max(water_target, 1), 1.0)
 
     with st.container(border=True):
-        st.markdown(f"**Водный баланс:** {water_eaten} / {water_target} мл ({round(water_pct * 100)}%)")
-        st.progress(water_pct)
+        render_water_bar(water_eaten, water_target)
 
         w_c1, w_c2, w_c3 = st.columns([1, 1, 1])
         with w_c1:
