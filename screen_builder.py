@@ -1,8 +1,9 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import streamlit as st
 
+from base_products import BASE_PRODUCTS
 from menu_logic import build_ration_plan
 from recipe_calculator import render_recipe_calculator
 from storage import add_dish, get_day_diary, save_data, save_day_diary
@@ -12,9 +13,9 @@ COOK_TIMES = [10, 15, 20, 30, 40, 60]
 SUB_TYPES = ["Не применимо", "Соленые", "Сладкие", "С выпечкой", "Шоколадные", "С охлаждением"]
 PROTEIN_TYPES = ["Любой", "Мясо и птица", "Рыба и морепродукты", "Без мяса/рыбы"]
 
-
 def show_builder_screen(data: dict, go_to):
-    date_str = st.session_state.get("builder_date", datetime.now().strftime("%Y-%m-%d"))
+    default_date_str = (datetime.now(timezone.utc) + timedelta(hours=5)).strftime("%Y-%m-%d")
+    date_str = st.session_state.get("builder_date", default_date_str)
 
     if st.button("Назад к рациону"):
         go_to("ration")
@@ -71,70 +72,151 @@ def show_builder_screen(data: dict, go_to):
                 data.update(updated_data)
                 st.success("Рацион успешно пересобран")
                 go_to("ration")
-
     with tab_manual:
-        if not data["dishes"]:
-            st.info("Сначала внесите блюда во вкладке «Книга блюд».")
-        else:
-            m_col1, m_col2 = st.columns([1.5, 1])
-            m_search = m_col1.text_input(
-                "Быстрый поиск блюда",
-                placeholder="Начните вводить название...",
-                key="manual_dish_search",
-            )
-            m_cat_filter = m_col2.selectbox(
-                "Категория",
-                ["Все категории"] + CATEGORIES,
-                key="manual_dish_cat",
-            )
+        add_source = st.radio(
+            "Что добавляем в рацион:",
+            ["Из моей книги блюд", "Быстрый продукт (справочник / вручную)"],
+            horizontal=True,
+            key="manual_add_source",
+        )
 
-            filtered_manual = [
-                (idx, d)
-                for idx, d in enumerate(data["dishes"])
-                if (m_cat_filter == "Все категории" or d.get("category") == m_cat_filter)
-                and (not m_search.strip() or m_search.strip().lower() in d["name"].lower())
-            ]
-
-            if not filtered_manual:
-                st.warning("По вашему запросу блюд не найдено.")
+        if add_source == "Из моей книги блюд":
+            if not data["dishes"]:
+                st.info("Ваша книга блюд пока пуста. Переключитесь на «Быстрый продукт» выше или добавьте блюдо во вкладке «Книга блюд».")
             else:
-                sel_pair = st.selectbox(
-                    "Выберите готовое блюдо",
-                    filtered_manual,
-                    format_func=lambda pair: f"{pair[1]['name']} ({pair[1]['kcal']} ккал)",
+                m_col1, m_col2 = st.columns([1.5, 1])
+                m_search = m_col1.text_input(
+                    "Быстрый поиск блюда",
+                    placeholder="Начните вводить название...",
+                    key="manual_dish_search",
                 )
-                _, dish_obj = sel_pair
-
-                meal_slot = st.selectbox(
-                    "Прием пищи",
-                    CATEGORIES,
-                    index=CATEGORIES.index(dish_obj["category"]) if dish_obj["category"] in CATEGORIES else 0,
+                m_cat_filter = m_col2.selectbox(
+                    "Категория",
+                    ["Все категории"] + CATEGORIES,
+                    key="manual_dish_cat",
                 )
-                grams = st.number_input("Вес порции (г)", min_value=10, max_value=2000, value=200, step=10)
 
-                factor = grams / 100.0
-                k = round(float(dish_obj["kcal"]) * factor)
-                p = round(float(dish_obj["protein"]) * factor, 1)
-                f = round(float(dish_obj["fat"]) * factor, 1)
-                c = round(float(dish_obj["carbs"]) * factor, 1)
+                filtered_manual = [
+                    (idx, d)
+                    for idx, d in enumerate(data["dishes"])
+                    if (m_cat_filter == "Все категории" or d.get("category") == m_cat_filter)
+                    and (not m_search.strip() or m_search.strip().lower() in d["name"].lower())
+                ]
 
-                st.caption(f"КБЖУ порции: {k} ккал | Белки: {p} г | Жиры: {f} г | Углеводы: {c} г")
+                if not filtered_manual:
+                    st.warning("По вашему запросу блюд не найдено.")
+                else:
+                    sel_pair = st.selectbox(
+                        "Выберите готовое блюдо",
+                        filtered_manual,
+                        format_func=lambda pair: f"{pair[1]['name']} ({pair[1]['kcal']} ккал)",
+                    )
+                    _, dish_obj = sel_pair
 
-                if st.button("Добавить в рацион дня", type="primary", use_container_width=True):
+                    meal_slot = st.selectbox(
+                        "Прием пищи",
+                        CATEGORIES,
+                        index=CATEGORIES.index(dish_obj["category"]) if dish_obj["category"] in CATEGORIES else 0,
+                        key="book_meal_slot",
+                    )
+                    grams = st.number_input("Вес порции (г)", min_value=5, max_value=2000, value=200, step=10, key="book_grams")
+
+                    factor = grams / 100.0
+                    k = round(float(dish_obj["kcal"]) * factor)
+                    p = round(float(dish_obj["protein"]) * factor, 1)
+                    f = round(float(dish_obj["fat"]) * factor, 1)
+                    c = round(float(dish_obj["carbs"]) * factor, 1)
+
+                    st.caption(f"КБЖУ порции: **{k} ккал** | Белки: **{p} г** | Жиры: **{f} г** | Углеводы: **{c} г**")
+
+                    if st.button("Добавить в рацион дня", type="primary", use_container_width=True, key="btn_add_from_book"):
+                        current_entries = list(get_day_diary(date_str, data))
+                        current_entries.append({
+                            "meal": meal_slot,
+                            "name": dish_obj["name"],
+                            "grams": grams,
+                            "kcal": k,
+                            "protein": p,
+                            "fat": f,
+                            "carbs": c,
+                        })
+                        updated_data = save_day_diary(date_str, current_entries, data)
+                        data.clear()
+                        data.update(updated_data)
+                        st.success("Блюдо добавлено в рацион")
+                        go_to("ration")
+        else:
+            st.caption("Добавьте любой отдельный продукт (фрукт, напиток, батончик, овощ) сразу в рацион без сохранения в книгу блюд.")
+            quick_options = ["— Ввести вручную —"] + [
+                f"{item['name']} ({item['kcal']} ккал | Б:{item['p']} Ж:{item['f']} У:{item['c']})"
+                for item in BASE_PRODUCTS
+            ]
+            selected_quick = st.selectbox(
+                "Выберите продукт из справочника (начните печатать название):",
+                quick_options,
+                key="quick_prod_select",
+            )
+
+            q_def_name = ""
+            q_def_kcal = None
+            q_def_p = None
+            q_def_f = None
+            q_def_c = None
+
+            if selected_quick != "— Ввести вручную —":
+                q_idx = quick_options.index(selected_quick) - 1
+                q_item = BASE_PRODUCTS[q_idx]
+                q_def_name = q_item["name"]
+                q_def_kcal = float(q_item["kcal"])
+                q_def_p = float(q_item["p"])
+                q_def_f = float(q_item["f"])
+                q_def_c = float(q_item["c"])
+
+            q_col1, q_col2 = st.columns(2)
+            q_meal = q_col1.selectbox("Прием пищи", CATEGORIES, index=3, key=f"q_meal_{selected_quick}")
+            q_grams = q_col2.number_input("Вес порции (г)", min_value=1, max_value=2000, value=100, step=5, key=f"q_grams_{selected_quick}")
+
+            q_name = st.text_input(
+                "Название продукта",
+                value=q_def_name,
+                placeholder="Например: Банан / Капучино на кокосовом",
+                key=f"q_name_{selected_quick}",
+            )
+
+            qm1, qm2 = st.columns(2)
+            q_kcal = qm1.number_input("Ккал на 100 г", min_value=0.0, value=q_def_kcal, step=1.0, placeholder="0", key=f"q_kcal_{selected_quick}")
+            q_p = qm2.number_input("Белки на 100 г (г)", min_value=0.0, value=q_def_p, step=0.1, placeholder="0", key=f"q_p_{selected_quick}")
+            q_f = qm1.number_input("Жиры на 100 г (г)", min_value=0.0, value=q_def_f, step=0.1, placeholder="0", key=f"q_f_{selected_quick}")
+            q_c = qm2.number_input("Углеводы на 100 г (г)", min_value=0.0, value=q_def_c, step=0.1, placeholder="0", key=f"q_c_{selected_quick}")
+
+            q_factor = float(q_grams) / 100.0
+            res_k = round(float(q_kcal or 0.0) * q_factor)
+            res_p = round(float(q_p or 0.0) * q_factor, 1)
+            res_f = round(float(q_f or 0.0) * q_factor, 1)
+            res_c = round(float(q_c or 0.0) * q_factor, 1)
+
+            st.caption(f"На {q_grams} г получится: **{res_k} ккал** | Белки: **{res_p} г** | Жиры: **{res_f} г** | Углеводы: **{res_c} г**")
+
+            if st.button("Добавить продукт в рацион", type="primary", use_container_width=True, key="btn_add_quick_prod"):
+                if not q_name.strip():
+                    st.error("Введите название продукта")
+                elif q_kcal is None:
+                    st.error("Укажите калорийность на 100 г")
+                else:
                     current_entries = list(get_day_diary(date_str, data))
                     current_entries.append({
-                        "meal": meal_slot,
-                        "name": dish_obj["name"],
-                        "grams": grams,
-                        "kcal": k,
-                        "protein": p,
-                        "fat": f,
-                        "carbs": c,
+                        "meal": q_meal,
+                        "name": q_name.strip(),
+                        "grams": int(q_grams),
+                        "kcal": res_k,
+                        "protein": res_p,
+                        "fat": res_f,
+                        "carbs": res_c,
                     })
                     updated_data = save_day_diary(date_str, current_entries, data)
                     data.clear()
                     data.update(updated_data)
-                    st.success("Блюдо добавлено в рацион")
+                    st.success(f"Продукт «{q_name.strip()}» добавлен в рацион!")
                     go_to("ration")
     with tab_db:
         if "dish_form_key" not in st.session_state:
