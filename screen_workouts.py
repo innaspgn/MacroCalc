@@ -1,10 +1,11 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 from storage import get_day_workouts, save_day_workouts
+from ui_components import render_stat_tiles
 
 WORKOUT_TYPES = ["Силовая", "Кардио", "Ходьба / Шаги", "Растяжка / Йога", "Другое"]
 
@@ -65,11 +66,11 @@ def show_workouts_screen(data: dict, go_to):
         )
     )
 
-    with st.container(border=True):
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Расход за день", f"~{total_burned} ккал")
-        m2.metric("Силовых подходов", f"{total_sets}")
-        m3.metric("Тоннаж", f"{total_tonnage} кг")
+    render_stat_tiles([
+        ("Расход за день", f"~{total_burned} ккал", "с учетом веса и RPE"),
+        ("Силовых подходов", f"{total_sets}", "за выбранный день"),
+        ("Тоннаж", f"{total_tonnage} кг", "суммарный вес"),
+    ])
 
     tab_day, tab_add, tab_progress = st.tabs([
         "Тренировка дня",
