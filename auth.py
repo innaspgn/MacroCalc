@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import secrets
 import streamlit as st
 from storage import get_gsheet_client
 
@@ -43,6 +44,33 @@ def save_users(users: dict):
     with open(USERS_FILE, "w", encoding="utf-8") as f:
         json.dump(users, f, ensure_ascii=False, indent=4)
 
+def try_auto_login() -> bool:
+    if st.session_state.get("current_user"):
+        return True
+    token = st.query_params.get("token", "")
+    if not token:
+        return False
+
+    users = load_users()
+    for uname, info in users.items():
+        if info.get("token") and secrets.compare_digest(str(info["token"]), str(token)):
+            st.session_state.current_user = uname
+            st.session_state.display_name = info.get("name", uname)
+            return True
+    return False
+
+def logout_user():
+    uname = st.session_state.get("current_user")
+    if uname:
+        users = load_users()
+        if uname in users and "token" in users[uname]:
+            del users[uname]["token"]
+            save_users(users)
+    st.query_params.clear()
+    st.session_state.current_user = None
+    st.session_state.pop("display_name", None)
+    st.session_state.pop("screen", None)
+
 def render_auth_screen():
     st.subheader("Вход в личный кабинет")
     tab_login, tab_reg = st.tabs(["Войти", "Регистрация"])
@@ -51,12 +79,20 @@ def render_auth_screen():
         with st.form("login_form"):
             username = st.text_input("Логин или имя пользователя")
             password = st.text_input("Пароль", type="password")
-            if st.form_submit_button("Войти", use_container_width=True):
+            remember_me = st.checkbox("Запомнить меня на этом устройстве", value=True)
+            if st.form_submit_button("Войти", type="primary", use_container_width=True):
                 uname = username.strip().lower()
                 users = load_users()
                 if uname in users and users[uname]["password"] == _hash_password(password):
                     st.session_state.current_user = uname
                     st.session_state.display_name = users[uname].get("name", username.strip())
+                    if remember_me:
+                        token = users[uname].get("token") or secrets.token_urlsafe(24)
+                        users[uname]["token"] = token
+                        save_users(users)
+                        st.query_params["token"] = token
+                    else:
+                        st.query_params.clear()
                     st.rerun()
                 else:
                     st.error("Неверный логин или пароль")
@@ -67,7 +103,7 @@ def render_auth_screen():
             new_username = st.text_input("Придумайте логин (латиницей или цифрами)")
             new_password = st.text_input("Придумайте пароль", type="password")
             confirm_password = st.text_input("Повторите пароль", type="password")
-            if st.form_submit_button("Создать аккаунт", use_container_width=True):
+            if st.form_submit_button("Создать аккаунт", type="primary", use_container_width=True):
                 uname = new_username.strip().lower()
                 if not new_name.strip() or not uname or not new_password:
                     st.error("Заполните все поля")
@@ -80,13 +116,16 @@ def render_auth_screen():
                     if uname in users:
                         st.error("Этот логин уже занят, выберите другой")
                     else:
+                        token = secrets.token_urlsafe(24)
                         users[uname] = {
                             "name": new_name.strip(),
-                            "password": _hash_password(new_password)
+                            "password": _hash_password(new_password),
+                            "token": token,
                         }
                         save_users(users)
                         st.session_state.current_user = uname
                         st.session_state.display_name = new_name.strip()
+                        st.query_params["token"] = token
                         st.success("Аккаунт создан")
                         st.rerun()
 
