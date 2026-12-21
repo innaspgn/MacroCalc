@@ -228,8 +228,7 @@ def inject_ui_transitions() -> None:
             color: var(--ink-muted) !important;
             background: transparent !important;
         }
-
-        /* Карточка кольца калорий и полосок БЖУ */
+        /* Карточка кольца калорий, воды и полосок */
         .macro-summary-card {
             display: flex;
             align-items: center;
@@ -253,16 +252,40 @@ def inject_ui_transitions() -> None:
             background: rgba(255, 255, 255, 0.65);
             box-shadow: 0 12px 28px rgba(24, 38, 35, 0.06);
         }
+        .water-tile {
+            width: 148px;
+            height: 148px;
+            flex: 0 0 148px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.92);
+            background: rgba(255, 255, 255, 0.72);
+            box-shadow: 0 12px 28px rgba(24, 38, 35, 0.06);
+        }
         .ring-wrap {
             position: relative;
             width: 136px;
             height: 136px;
+        }
+        .water-ring-wrap {
+            position: relative;
+            width: 116px;
+            height: 116px;
         }
         .donut-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
         .donut-track { fill: none; stroke: rgba(24, 34, 32, 0.08); stroke-width: 10.5; }
         .donut-fill {
             fill: none;
             stroke: var(--accent-warm);
+            stroke-width: 10.5;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.45s ease;
+        }
+        .water-fill-stroke {
+            fill: none;
+            stroke: #3A8FB7;
             stroke-width: 10.5;
             stroke-linecap: round;
             transition: stroke-dashoffset 0.45s ease;
@@ -299,7 +322,7 @@ def inject_ui_transitions() -> None:
         .c-fill { background: linear-gradient(90deg, var(--carbs) 0%, #789EC2 100%); }
         .w-fill { background: linear-gradient(90deg, #3A8FB7 0%, #5BC0BE 100%); }
 
-        /* Единая сетка стеклянных плиток для Воды, Тренировок и Профиля */
+        /* Единая сетка стеклянных плиток для Тренировок и Профиля */
         .stat-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -331,20 +354,14 @@ def inject_ui_transitions() -> None:
             color: var(--ink-muted);
             margin-top: 3px;
         }
-        .water-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
+
         @media (max-width: 560px) {
             .macro-summary-card {
                 flex-direction: column;
                 align-items: stretch;
             }
-            .ring-tile {
+            .ring-tile,
+            .water-tile {
                 margin: 0 auto;
             }
         }
@@ -352,7 +369,6 @@ def inject_ui_transitions() -> None:
         """,
         unsafe_allow_html=True,
     )
-
     components.html(
         """
         <script>
@@ -464,21 +480,41 @@ def render_water_bar(eaten_ml: int, target_ml: int) -> None:
     eaten = max(int(eaten_ml or 0), 0)
     pct = min((eaten / target) * 100.0, 100.0)
     rem = target - eaten
+
+    radius = 45
+    circumference = 2 * 3.14159265 * radius
+    dash_offset = circumference * (1.0 - pct / 100.0)
+
     badge_text = f"Осталось: {rem} мл" if rem > 0 else "Норма выполнена"
     badge_bg = "rgba(58, 143, 183, 0.14)" if rem > 0 else "rgba(37, 122, 96, 0.16)"
     badge_fg = "#246685" if rem > 0 else "#1D5E4A"
 
-    water_html = (
-        f'<div class="water-header">'
-        f'<div><strong style="font-size:15px;">Водный баланс</strong> '
-        f'<span style="color:var(--ink-muted);font-size:13.5px;">· {eaten} / {target} мл ({round(pct)}%)</span></div>'
-        f'<div class="rem-badge" style="margin-bottom:0;background:{badge_bg};color:{badge_fg};">{badge_text}</div>'
+    card_html = (
+        f'<div class="macro-summary-card" style="margin-bottom:14px;">'
+        f'<div class="water-tile">'
+        f'<div class="water-ring-wrap">'
+        f'<svg class="donut-svg" viewBox="0 0 120 120">'
+        f'<circle cx="60" cy="60" r="{radius}" class="donut-track" />'
+        f'<circle cx="60" cy="60" r="{radius}" class="water-fill-stroke" '
+        f'stroke-dasharray="{circumference:.2f}" stroke-dashoffset="{dash_offset:.2f}" />'
+        f'</svg>'
+        f'<div class="ring-center">'
+        f'<div class="ring-kcal" style="font-size:21px;">{eaten}</div>'
+        f'<div class="ring-sub">из {target} мл</div>'
+        f'<div class="ring-pct" style="color:#3A8FB7;">{round(pct)}%</div>'
         f'</div>'
-        f'<div class="mini-bar" style="height:10px;margin-bottom:14px;">'
-        f'<div class="mini-fill w-fill" style="width:{pct:.1f}%;"></div>'
+        f'</div>'
+        f'</div>'
+        f'<div class="macros-col">'
+        f'<div class="rem-badge" style="background:{badge_bg};color:{badge_fg};">{badge_text}</div>'
+        f'<div class="mini-item">'
+        f'<div class="mini-head"><span>Водный баланс</span><strong>{eaten} / {target} мл</strong></div>'
+        f'<div class="mini-bar"><div class="mini-fill w-fill" style="width:{pct:.1f}%;"></div></div>'
+        f'</div>'
+        f'</div>'
         f'</div>'
     )
-    st.markdown(water_html, unsafe_allow_html=True)
+    st.markdown(card_html, unsafe_allow_html=True)
 
 def render_stat_tiles(tiles: list[tuple[str, str, str]]) -> None:
     items_html = ""
