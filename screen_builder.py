@@ -153,10 +153,10 @@ def show_builder_screen(data: dict, go_to):
                         st.success("Блюдо добавлено в рацион")
                         go_to("ration")
         else:
-            st.caption("Новые продукты, введенные вручную, автоматически запоминаются в ваш личный справочник.")
+            st.caption("Новые продукты, введенные вручную, автоматически запоминаются в ваш личный справочник с пометкой [Мой].")
             custom_prods = data.get("custom_products", [])
-            combined_quick = [dict(p, _is_custom=True) for p in custom_prods] + [
-                dict(p, _is_custom=False) for p in BASE_PRODUCTS
+            combined_quick = [dict(p, _is_custom=True, _custom_idx=i) for i, p in enumerate(custom_prods)] + [
+                dict(p, _is_custom=False, _custom_idx=-1) for p in BASE_PRODUCTS
             ]
 
             quick_options = ["— Ввести вручную —"] + [
@@ -174,6 +174,7 @@ def show_builder_screen(data: dict, go_to):
             q_def_p = None
             q_def_f = None
             q_def_c = None
+            selected_custom_idx = -1
 
             if selected_quick != "— Ввести вручную —":
                 q_idx = quick_options.index(selected_quick) - 1
@@ -183,6 +184,16 @@ def show_builder_screen(data: dict, go_to):
                 q_def_p = float(q_item["p"])
                 q_def_f = float(q_item["f"])
                 q_def_c = float(q_item["c"])
+                if q_item["_is_custom"]:
+                    selected_custom_idx = q_item["_custom_idx"]
+
+            if selected_custom_idx >= 0:
+                if st.button("Удалить этот продукт из моего справочника", key=f"del_inline_custom_{selected_custom_idx}"):
+                    updated = delete_custom_product(selected_custom_idx, data)
+                    data.clear()
+                    data.update(updated)
+                    st.success("Продукт удален из справочника")
+                    st.rerun()
 
             q_col1, q_col2 = st.columns(2)
             q_meal = q_col1.selectbox("Прием пищи", CATEGORIES, index=3, key=f"q_meal_{selected_quick}")
@@ -288,8 +299,10 @@ def show_builder_screen(data: dict, go_to):
                     st.rerun()
 
         my_products = data.get("custom_products", [])
-        if my_products:
-            with st.expander(f"Мой справочник отдельных продуктов ({len(my_products)}) — просмотр и удаление"):
+        with st.expander(f"Мой справочник отдельных продуктов ({len(my_products)}) — просмотр и удаление"):
+            if not my_products:
+                st.info("Личный справочник пока пуст. Когда вы введете новый продукт вручную во вкладке «Добавить в день» или в «Калькуляторе рецепта», он появится здесь.")
+            else:
                 df_my_prod = pd.DataFrame(my_products).rename(columns={
                     "name": "Продукт",
                     "kcal": "Ккал",
