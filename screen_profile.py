@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import plotly.express as px
@@ -6,7 +6,6 @@ import streamlit as st
 
 from nutrition_logic import calculate_targets
 from storage import add_measurement, get_day_diary, get_day_water, save_data
-
 
 def _compute_targets_from_profile(profile: dict) -> dict:
     res = calculate_targets(profile)
@@ -17,10 +16,7 @@ def _compute_targets_from_profile(profile: dict) -> dict:
         "carbs": int(res["carbs"]),
     }
 
-
 def show_profile_screen(data: dict, go_to):
-    st.subheader("Мой профиль и динамика")
-
     profile = data.get("profile", {})
     targets = data.get("targets", {})
     curr_weight = float(profile.get("weight", 60.0) or 60.0)
@@ -129,7 +125,7 @@ def show_profile_screen(data: dict, go_to):
             st.info("Пока нет сохраненных замеров. Добавьте первый замер выше.")
 
     with tab_stats:
-        today = date.today()
+        today = (datetime.now(timezone.utc) + timedelta(hours=5)).date()
         rows_14 = []
         for offset in range(13, -1, -1):
             d_obj = today - timedelta(days=offset)
@@ -148,8 +144,9 @@ def show_profile_screen(data: dict, go_to):
 
         df_14 = pd.DataFrame(rows_14)
         active_days = df_14[df_14["Калории"] > 0]
+        water_days = df_14[df_14["Вода (мл)"] > 0]
         avg_14 = round(active_days["Калории"].mean()) if not active_days.empty else 0
-        avg_water = round(df_14["Вода (мл)"].mean())
+        avg_water = round(water_days["Вода (мл)"].mean()) if not water_days.empty else 0
         target_k = int(targets.get("kcal", 2000))
 
         s1, s2, s3 = st.columns(3)
