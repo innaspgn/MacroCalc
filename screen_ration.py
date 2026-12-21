@@ -63,38 +63,37 @@ def show_ration_screen(data: dict, go_to):
     water_target = max(int(round(weight_kg * 30 / 50) * 50), 1200)
     water_eaten = get_day_water(date_str, data)
 
-    with st.container(border=True):
-        render_water_bar(water_eaten, water_target)
+    render_water_bar(water_eaten, water_target)
 
-        w_c1, w_c2, w_c3 = st.columns([1, 1, 1])
-        with w_c1:
-            if st.button("+ 250 мл", key=f"w_250_{date_str}", use_container_width=True):
-                save_day_water(date_str, water_eaten + 250, data)
-                st.rerun()
-        with w_c2:
-            if st.button("+ 500 мл", key=f"w_500_{date_str}", use_container_width=True):
-                save_day_water(date_str, water_eaten + 500, data)
-                st.rerun()
-        with w_c3:
-            if st.button("Сбросить", key=f"w_reset_{date_str}", use_container_width=True):
-                save_day_water(date_str, 0, data)
-                st.rerun()
+    w_c1, w_c2, w_c3 = st.columns([1, 1, 1])
+    with w_c1:
+        if st.button("+ 250 мл", key=f"w_250_{date_str}", use_container_width=True):
+            save_day_water(date_str, water_eaten + 250, data)
+            st.rerun()
+    with w_c2:
+        if st.button("+ 500 мл", key=f"w_500_{date_str}", use_container_width=True):
+            save_day_water(date_str, water_eaten + 500, data)
+            st.rerun()
+    with w_c3:
+        if st.button("Сбросить", key=f"w_reset_{date_str}", use_container_width=True):
+            save_day_water(date_str, 0, data)
+            st.rerun()
 
-        wc_in, wc_btn = st.columns([2, 1], vertical_alignment="bottom")
-        custom_ml = wc_in.number_input(
-            "Свой объем (мл)",
-            min_value=10,
-            max_value=5000,
-            value=None,
-            step=50,
-            placeholder="Например: 330",
-            key=f"w_custom_in_{date_str}",
-        )
-        with wc_btn:
-            if st.button("Добавить мл", key=f"w_custom_btn_{date_str}", use_container_width=True):
-                if custom_ml and custom_ml > 0:
-                    save_day_water(date_str, water_eaten + int(custom_ml), data)
-                    st.rerun()
+    wc_in, wc_btn = st.columns([2, 1], vertical_alignment="bottom")
+    custom_ml = wc_in.number_input(
+        "Свой объем (мл)",
+        min_value=10,
+        max_value=5000,
+        value=None,
+        step=50,
+        placeholder="Например: 330",
+        key=f"w_custom_in_{date_str}",
+    )
+    with wc_btn:
+        if st.button("Добавить мл", key=f"w_custom_btn_{date_str}", use_container_width=True):
+            if custom_ml and custom_ml > 0:
+                save_day_water(date_str, water_eaten + int(custom_ml), data)
+                st.rerun()
     st.subheader("Ваш рацион на этот день")
 
     yesterday_str = (selected_date - timedelta(days=1)).strftime("%Y-%m-%d")
