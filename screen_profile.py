@@ -22,16 +22,15 @@ def show_profile_screen(data: dict, go_to):
     targets = data.get("targets", {})
     curr_weight = float(profile.get("weight", 60.0) or 60.0)
 
-    with st.container(border=True):
-        render_stat_tiles([
-            ("Текущий вес", f"{curr_weight:.1f} кг", ""),
-            ("Норма калорий", f"{targets.get('kcal', 0)} ккал", ""),
-            ("Б / Ж / У", f"{targets.get('protein', 0)} / {targets.get('fat', 0)} / {targets.get('carbs', 0)} г", ""),
-            ("Цель", str(profile.get("goal", "—")), ""),
-        ])
+    render_stat_tiles([
+        ("Текущий вес", f"{curr_weight:.1f} кг", ""),
+        ("Норма калорий", f"{targets.get('kcal', 0)} ккал", ""),
+        ("Б / Ж / У", f"{targets.get('protein', 0)} / {targets.get('fat', 0)} / {targets.get('carbs', 0)} г", ""),
+        ("Цель", str(profile.get("goal", "—")), ""),
+    ])
 
-        if st.button("Пересчитать КБЖУ заново (изменить цель / активность)", use_container_width=True):
-            go_to("calc")
+    if st.button("Пересчитать КБЖУ заново (изменить цель / активность)", use_container_width=True):
+        go_to("calc")
 
     recalc_targets = _compute_targets_from_profile(profile)
     kcal_diff = recalc_targets["kcal"] - int(targets.get("kcal", 0))
