@@ -127,7 +127,6 @@ def load_data(force_reload: bool = False) -> dict:
         data = _normalize_data(json.load(f))
     cache[user] = data
     return data
-
 def save_data(data: dict, username: str | None = None):
     user = username or st.session_state.get("current_user", "default")
     normalized = _normalize_data(data)
@@ -156,14 +155,14 @@ def add_measurement(record: dict, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
     entry = dict(record)
     entry["date"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    current["measurements"].append(entry)
-    current["profile"]["weight"] = entry["weight"]
+    current.setdefault("measurements", []).append(entry)
+    current.setdefault("profile", {})["weight"] = entry["weight"]
     save_data(current)
     return current
 
 def add_dish(dish: dict, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
-    current["dishes"].append(dict(dish))
+    current.setdefault("dishes", []).append(dict(dish))
     save_data(current)
     return current
 
@@ -205,11 +204,11 @@ def delete_custom_product(index: int, data: dict | None = None) -> dict:
 
 def get_day_diary(date_str: str, data: dict | None = None) -> list:
     current = data if data is not None else load_data()
-    return current["diary_by_date"].get(date_str, [])
+    return current.setdefault("diary_by_date", {}).get(date_str, [])
 
 def save_day_diary(date_str: str, entries: list, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
-    current["diary_by_date"][date_str] = entries
+    current.setdefault("diary_by_date", {})[date_str] = entries
     save_data(current)
     return current
 
