@@ -36,6 +36,7 @@ DEFAULT_DATA = {
     },
     "measurements": [],
     "dishes": [],
+    "custom_products": [],
     "diary_by_date": {},
     "water_by_date": {},
     "workouts_by_date": {},
@@ -164,6 +165,42 @@ def add_dish(dish: dict, data: dict | None = None) -> dict:
     current = data if data is not None else load_data()
     current["dishes"].append(dict(dish))
     save_data(current)
+    return current
+
+def save_custom_product(name: str, kcal: float, p: float, f: float, c: float, data: dict | None = None, base_products: list | None = None) -> dict:
+    current = data if data is not None else load_data()
+    clean_name = (name or "").strip()
+    if not clean_name:
+        return current
+
+    lower_name = clean_name.lower()
+    if base_products and any(b["name"].strip().lower() == lower_name for b in base_products):
+        return current
+
+    custom_list = current.setdefault("custom_products", [])
+    existing_idx = next((i for i, item in enumerate(custom_list) if item["name"].strip().lower() == lower_name), None)
+
+    prod_obj = {
+        "name": clean_name,
+        "kcal": round(float(kcal or 0.0), 1),
+        "p": round(float(p or 0.0), 1),
+        "f": round(float(f or 0.0), 1),
+        "c": round(float(c or 0.0), 1),
+    }
+    if existing_idx is not None:
+        custom_list[existing_idx] = prod_obj
+    else:
+        custom_list.append(prod_obj)
+
+    save_data(current)
+    return current
+
+def delete_custom_product(index: int, data: dict | None = None) -> dict:
+    current = data if data is not None else load_data()
+    custom_list = current.get("custom_products", [])
+    if 0 <= index < len(custom_list):
+        custom_list.pop(index)
+        save_data(current)
     return current
 
 def get_day_diary(date_str: str, data: dict | None = None) -> list:
