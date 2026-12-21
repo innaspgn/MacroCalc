@@ -6,6 +6,7 @@ import streamlit as st
 
 from nutrition_logic import calculate_targets
 from storage import add_measurement, get_day_diary, get_day_water, save_data
+from ui_components import render_stat_tiles
 
 def _compute_targets_from_profile(profile: dict) -> dict:
     res = calculate_targets(profile)
@@ -22,11 +23,12 @@ def show_profile_screen(data: dict, go_to):
     curr_weight = float(profile.get("weight", 60.0) or 60.0)
 
     with st.container(border=True):
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Текущий вес", f"{curr_weight:.1f} кг")
-        c2.metric("Норма ккал", f"{targets.get('kcal', 0)}")
-        c3.metric("Б / Ж / У", f"{targets.get('protein', 0)}/{targets.get('fat', 0)}/{targets.get('carbs', 0)}")
-        c4.metric("Цель", str(profile.get("goal", "—")))
+        render_stat_tiles([
+            ("Текущий вес", f"{curr_weight:.1f} кг", ""),
+            ("Норма калорий", f"{targets.get('kcal', 0)} ккал", ""),
+            ("Б / Ж / У", f"{targets.get('protein', 0)} / {targets.get('fat', 0)} / {targets.get('carbs', 0)} г", ""),
+            ("Цель", str(profile.get("goal", "—")), ""),
+        ])
 
         if st.button("Пересчитать КБЖУ заново (изменить цель / активность)", use_container_width=True):
             go_to("calc")
@@ -149,10 +151,11 @@ def show_profile_screen(data: dict, go_to):
         avg_water = round(water_days["Вода (мл)"].mean()) if not water_days.empty else 0
         target_k = int(targets.get("kcal", 2000))
 
-        s1, s2, s3 = st.columns(3)
-        s1.metric("Среднее (активные дни)", f"{avg_14} ккал")
-        s2.metric("Дней с записями", f"{len(active_days)} из 14")
-        s3.metric("Вода в среднем", f"{avg_water} мл/день")
+        render_stat_tiles([
+            ("Среднее (активные дни)", f"{avg_14} ккал", f"цель: {target_k} ккал"),
+            ("Дней с записями", f"{len(active_days)} из 14", "за 2 недели"),
+            ("Вода в среднем", f"{avg_water} мл/день", "по активным дням"),
+        ])
 
         fig_14 = px.bar(
             df_14,
