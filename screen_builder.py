@@ -6,7 +6,14 @@ import streamlit as st
 from base_products import BASE_PRODUCTS
 from menu_logic import build_ration_plan
 from recipe_calculator import render_recipe_calculator
-from storage import add_dish, get_day_diary, save_data, save_day_diary
+from storage import (
+    add_dish,
+    delete_custom_product,
+    get_day_diary,
+    save_custom_product,
+    save_data,
+    save_day_diary,
+)
 
 CATEGORIES = ["Завтрак", "Обед", "Ужин", "Перекус", "Десерт"]
 COOK_TIMES = [10, 15, 20, 30, 40, 60]
@@ -146,10 +153,15 @@ def show_builder_screen(data: dict, go_to):
                         st.success("Блюдо добавлено в рацион")
                         go_to("ration")
         else:
-            st.caption("Добавьте любой отдельный продукт (фрукт, напиток, батончик, овощ) сразу в рацион без сохранения в книгу блюд.")
+            st.caption("Новые продукты, введенные вручную, автоматически запоминаются в ваш личный справочник.")
+            custom_prods = data.get("custom_products", [])
+            combined_quick = [dict(p, _is_custom=True) for p in custom_prods] + [
+                dict(p, _is_custom=False) for p in BASE_PRODUCTS
+            ]
+
             quick_options = ["— Ввести вручную —"] + [
-                f"{item['name']} ({item['kcal']} ккал | Б:{item['p']} Ж:{item['f']} У:{item['c']})"
-                for item in BASE_PRODUCTS
+                f"{'[Мой] ' if item['_is_custom'] else ''}{item['name']} ({item['kcal']} ккал | Б:{item['p']} Ж:{item['f']} У:{item['c']})"
+                for item in combined_quick
             ]
             selected_quick = st.selectbox(
                 "Выберите продукт из справочника (начните печатать название):",
@@ -165,7 +177,7 @@ def show_builder_screen(data: dict, go_to):
 
             if selected_quick != "— Ввести вручную —":
                 q_idx = quick_options.index(selected_quick) - 1
-                q_item = BASE_PRODUCTS[q_idx]
+                q_item = combined_quick[q_idx]
                 q_def_name = q_item["name"]
                 q_def_kcal = float(q_item["kcal"])
                 q_def_p = float(q_item["p"])
@@ -203,6 +215,19 @@ def show_builder_screen(data: dict, go_to):
                 elif q_kcal is None:
                     st.error("Укажите калорийность на 100 г")
                 else:
+                    if selected_quick == "— Ввести вручную —":
+                        updated_custom = save_custom_product(
+                            q_name.strip(),
+                            float(q_kcal or 0.0),
+                            float(q_p or 0.0),
+                            float(q_f or 0.0),
+                            float(q_c or 0.0),
+                            data=data,
+                            base_products=BASE_PRODUCTS,
+                        )
+                        data.clear()
+                        data.update(updated_custom)
+
                     current_entries = list(get_day_diary(date_str, data))
                     current_entries.append({
                         "meal": q_meal,
@@ -262,6 +287,32 @@ def show_builder_screen(data: dict, go_to):
                     st.success(f"Блюдо «{d_name.strip()}» добавлено")
                     st.rerun()
 
+        my_products = data.get("custom_products", [])
+        if my_products:
+            with st.expander(f"Мой справочник отдельных продуктов ({len(my_products)}) — просмотр и удаление"):
+                df_my_prod = pd.DataFrame(my_products).rename(columns={
+                    "name": "Продукт",
+                    "kcal": "Ккал",
+                    "p": "Белки",
+                    "f": "Жиры",
+                    "c": "Углеводы",
+                })
+                st.dataframe(df_my_prod, use_container_width=True, hide_index=True)
+
+                del_p_col1, del_p_col2 = st.columns([2.2, 1], vertical_alignment="bottom")
+                del_p_idx = del_p_col1.selectbox(
+                    "Выберите продукт для удаления из справочника:",
+                    list(range(len(my_products))),
+                    format_func=lambda i: f"{my_products[i]['name']} ({my_products[i]['kcal']} ккал)",
+                    key="del_custom_prod_sel",
+                )
+                with del_p_col2:
+                    if st.button("Удалить продукт", key="btn_del_custom_prod", use_container_width=True):
+                        updated = delete_custom_product(del_p_idx, data)
+                        data.clear()
+                        data.update(updated)
+                        st.success("Продукт удален из личного справочника")
+                        st.rerun()
         if data["dishes"]:
             st.subheader("Сохраненные блюда")
 
