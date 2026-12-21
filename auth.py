@@ -70,7 +70,6 @@ def logout_user():
     st.session_state.current_user = None
     st.session_state.pop("display_name", None)
     st.session_state.pop("screen", None)
-
 def render_auth_screen():
     st.subheader("Вход в личный кабинет")
     tab_login, tab_reg = st.tabs(["Войти", "Регистрация"])
