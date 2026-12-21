@@ -10,8 +10,8 @@ import streamlit as st
 from google.oauth2.service_account import Credentials
 
 SHEETS_SCOPES = [
-    "https://googleapis.com" + "spreadsheets",
-    "https://googleapis.com" + "drive",
+    "https://googleapis.com",
+    "https://googleapis.com",
 ]
 
 DEFAULT_DATA = {
@@ -166,7 +166,15 @@ def add_dish(dish: dict, data: dict | None = None) -> dict:
     save_data(current)
     return current
 
-def save_custom_product(name: str, kcal: float, p: float, f: float, c: float, data: dict | None = None, base_products: list | None = None) -> dict:
+def save_custom_product(
+    name: str,
+    kcal: float,
+    p: float,
+    f: float,
+    c: float,
+    data: dict | None = None,
+    base_products: list | None = None,
+) -> dict:
     current = data if data is not None else load_data()
     clean_name = (name or "").strip()
     if not clean_name:
@@ -177,7 +185,10 @@ def save_custom_product(name: str, kcal: float, p: float, f: float, c: float, da
         return current
 
     custom_list = current.setdefault("custom_products", [])
-    existing_idx = next((i for i, item in enumerate(custom_list) if item["name"].strip().lower() == lower_name), None)
+    existing_idx = next(
+        (i for i, item in enumerate(custom_list) if item["name"].strip().lower() == lower_name),
+        None,
+    )
 
     prod_obj = {
         "name": clean_name,
