@@ -44,7 +44,6 @@ def inject_ui_transitions() -> None:
             color: var(--ink-main) !important;
         }
 
-        /* Полное скрытие шапки, футера и нижних бейджей Streamlit Cloud на ПК и телефоне */
         [data-testid="stHeader"],
         [data-testid="stToolbar"],
         [data-testid="stDecoration"],
@@ -74,7 +73,6 @@ def inject_ui_transitions() -> None:
             padding-bottom: 3rem !important;
         }
 
-        /* Главная общая стеклянная карточка страницы для ВСЕХ вкладок */
         [data-testid="stMainBlockContainer"] > div > div[data-testid="stVerticalBlock"],
         section.main .block-container > div > div[data-testid="stVerticalBlock"],
         div[data-testid="stVerticalBlock"]:has(> div > div[data-testid="stHorizontalBlock"] h1) {
@@ -87,12 +85,11 @@ def inject_ui_transitions() -> None:
             padding: 24px 26px 28px 26px !important;
         }
 
-        /* Внутренние карточки и формы */
         div[data-testid="stVerticalBlockBorderWrapper"],
         div[data-testid="stForm"] {
             border-radius: 24px !important;
             border: 1px solid var(--glass-border) !important;
-            background: var(--glass-bg) !important;
+            background: rgba(255, 255, 255, 0.48) !important;
             backdrop-filter: blur(16px) saturate(130%) !important;
             -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
             box-shadow: 0 12px 30px rgba(24, 38, 35, 0.05) !important;
@@ -104,17 +101,27 @@ def inject_ui_transitions() -> None:
             font-weight: 700 !important;
             letter-spacing: -0.025em;
         }
-        /* Вкладки (Tabs) */
+        /* Вкладки (Tabs) в виде аккуратных капсул */
+        div[data-baseweb="tab-list"] {
+            gap: 6px !important;
+            background: rgba(255, 255, 255, 0.45) !important;
+            padding: 5px !important;
+            border-radius: 999px !important;
+            border: 1px solid var(--glass-border) !important;
+        }
         button[data-baseweb="tab"] {
             color: var(--ink-muted) !important;
             font-weight: 600 !important;
             border-radius: 999px !important;
-            padding: 6px 14px !important;
+            padding: 7px 16px !important;
+            border: none !important;
+            background: transparent !important;
             transition: all 0.18s ease !important;
         }
         button[data-baseweb="tab"][aria-selected="true"] {
             color: #FFFFFF !important;
             background: var(--accent-dark) !important;
+            box-shadow: 0 4px 12px rgba(22, 33, 31, 0.18) !important;
         }
         div[data-baseweb="tab-highlight"],
         div[data-baseweb="tab-border"] {
@@ -136,7 +143,7 @@ def inject_ui_transitions() -> None:
         div[data-baseweb="select"] > div:focus-within,
         div[data-baseweb="textarea"]:focus-within {
             border-color: var(--accent-dark) !important;
-            background: rgba(255, 255, 255, 0.9) !important;
+            background: rgba(255, 255, 255, 0.92) !important;
             box-shadow: 0 0 0 3px rgba(22, 33, 31, 0.1) !important;
         }
         input, textarea {
@@ -161,17 +168,11 @@ def inject_ui_transitions() -> None:
             box-shadow: 0 6px 16px rgba(24, 38, 35, 0.06) !important;
             transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease !important;
         }
-
         div.stButton > button:hover,
         div[data-testid="stDownloadButton"] > button:hover {
             transform: translateY(-2px) !important;
-            background: rgba(255, 255, 255, 0.92) !important;
+            background: rgba(255, 255, 255, 0.94) !important;
             box-shadow: 0 10px 22px rgba(24, 38, 35, 0.11) !important;
-        }
-
-        div.stButton > button:active,
-        div[data-testid="stDownloadButton"] > button:active {
-            transform: translateY(0) !important;
         }
 
         /* Главные темные кнопки-капсулы */
@@ -187,7 +188,6 @@ def inject_ui_transitions() -> None:
             box-shadow: 0 10px 24px rgba(22, 33, 31, 0.22) !important;
             transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease !important;
         }
-
         div.stButton > button[kind="primary"]:hover,
         div[data-testid="stFormSubmitButton"] > button[kind="primary"]:hover,
         div[data-testid="stFormSubmitButton"] > button:hover {
@@ -198,7 +198,6 @@ def inject_ui_transitions() -> None:
 
         div[data-testid="stMetric"] {
             background: var(--glass-strong);
-            backdrop-filter: blur(12px);
             border: 1px solid var(--glass-border);
             border-radius: 20px;
             padding: 12px 16px;
@@ -212,10 +211,8 @@ def inject_ui_transitions() -> None:
             overflow: hidden;
             border: 1px solid var(--glass-border) !important;
             background: var(--glass-bg) !important;
-            backdrop-filter: blur(14px) !important;
         }
 
-        /* Аккуратный ползунок (Slider) без заливки цифр */
         div[data-testid="stSlider"] div[role="slider"] {
             background-color: var(--accent-warm) !important;
             border-color: var(--accent-warm) !important;
@@ -231,6 +228,7 @@ def inject_ui_transitions() -> None:
             color: var(--ink-muted) !important;
             background: transparent !important;
         }
+
         /* Карточка кольца калорий и полосок БЖУ */
         .macro-summary-card {
             display: flex;
@@ -260,16 +258,8 @@ def inject_ui_transitions() -> None:
             width: 136px;
             height: 136px;
         }
-        .donut-svg {
-            width: 100%;
-            height: 100%;
-            transform: rotate(-90deg);
-        }
-        .donut-track {
-            fill: none;
-            stroke: rgba(24, 34, 32, 0.08);
-            stroke-width: 10.5;
-        }
+        .donut-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+        .donut-track { fill: none; stroke: rgba(24, 34, 32, 0.08); stroke-width: 10.5; }
         .donut-fill {
             fill: none;
             stroke: var(--accent-warm);
@@ -285,27 +275,10 @@ def inject_ui_transitions() -> None:
             text-align: center;
             line-height: 1.15;
         }
-        .ring-kcal {
-            font-size: 24px;
-            font-weight: 700;
-            color: var(--ink-main);
-            letter-spacing: -0.02em;
-        }
-        .ring-sub {
-            font-size: 11px;
-            color: var(--ink-muted);
-            margin-top: 2px;
-        }
-        .ring-pct {
-            font-size: 11px;
-            font-weight: 700;
-            color: var(--accent-warm);
-            margin-top: 3px;
-        }
-        .macros-col {
-            flex: 1 1 auto;
-            min-width: 0;
-        }
+        .ring-kcal { font-size: 24px; font-weight: 700; color: var(--ink-main); letter-spacing: -0.02em; }
+        .ring-sub { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+        .ring-pct { font-size: 11px; font-weight: 700; color: var(--accent-warm); margin-top: 3px; }
+        .macros-col { flex: 1 1 auto; min-width: 0; }
         .rem-badge {
             display: inline-flex;
             align-items: center;
@@ -316,34 +289,56 @@ def inject_ui_transitions() -> None:
             border-radius: 999px;
             margin-bottom: 14px;
         }
-        .mini-item {
-            margin-bottom: 12px;
-        }
-        .mini-item:last-child {
-            margin-bottom: 0;
-        }
-        .mini-head {
-            display: flex;
-            justify-content: space-between;
-            font-size: 13px;
-            color: var(--ink-main);
-            margin-bottom: 5px;
-        }
-        .mini-bar {
-            height: 8px;
-            background: rgba(24, 34, 32, 0.08);
-            border-radius: 999px;
-            overflow: hidden;
-        }
-        .mini-fill {
-            height: 100%;
-            border-radius: 999px;
-            transition: width 0.4s ease;
-        }
+        .mini-item { margin-bottom: 12px; }
+        .mini-item:last-child { margin-bottom: 0; }
+        .mini-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-main); margin-bottom: 5px; }
+        .mini-bar { height: 8px; background: rgba(24, 34, 32, 0.08); border-radius: 999px; overflow: hidden; }
+        .mini-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
         .p-fill { background: linear-gradient(90deg, var(--protein) 0%, #52A382 100%); }
         .f-fill { background: linear-gradient(90deg, var(--fat) 0%, #E8AA68 100%); }
         .c-fill { background: linear-gradient(90deg, var(--carbs) 0%, #789EC2 100%); }
+        .w-fill { background: linear-gradient(90deg, #3A8FB7 0%, #5BC0BE 100%); }
 
+        /* Единая сетка стеклянных плиток для Воды, Тренировок и Профиля */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .stat-tile {
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.68);
+            box-shadow: 0 8px 20px rgba(24, 38, 35, 0.05);
+            padding: 14px 16px;
+        }
+        .stat-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--ink-muted);
+            margin-bottom: 4px;
+        }
+        .stat-val {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--ink-main);
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+        .stat-sub {
+            font-size: 11.5px;
+            color: var(--ink-muted);
+            margin-top: 3px;
+        }
+        .water-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
         @media (max-width: 560px) {
             .macro-summary-card {
                 flex-direction: column;
@@ -351,18 +346,6 @@ def inject_ui_transitions() -> None:
             }
             .ring-tile {
                 margin: 0 auto;
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            section.main .block-container,
-            [data-testid="stMainBlockContainer"],
-            div.stButton > button,
-            div[data-testid="stFormSubmitButton"] > button,
-            .donut-fill,
-            .mini-fill {
-                animation: none !important;
-                transition: none !important;
             }
         }
         </style>
@@ -474,5 +457,38 @@ def render_macro_ring_card(
         f'</div>'
         f'</div>'
     )
-
     st.markdown(card_html, unsafe_allow_html=True)
+
+def render_water_bar(eaten_ml: int, target_ml: int) -> None:
+    target = max(int(target_ml or 1500), 1)
+    eaten = max(int(eaten_ml or 0), 0)
+    pct = min((eaten / target) * 100.0, 100.0)
+    rem = target - eaten
+    badge_text = f"Осталось: {rem} мл" if rem > 0 else "Норма выполнена"
+    badge_bg = "rgba(58, 143, 183, 0.14)" if rem > 0 else "rgba(37, 122, 96, 0.16)"
+    badge_fg = "#246685" if rem > 0 else "#1D5E4A"
+
+    water_html = (
+        f'<div class="water-header">'
+        f'<div><strong style="font-size:15px;">Водный баланс</strong> '
+        f'<span style="color:var(--ink-muted);font-size:13.5px;">· {eaten} / {target} мл ({round(pct)}%)</span></div>'
+        f'<div class="rem-badge" style="margin-bottom:0;background:{badge_bg};color:{badge_fg};">{badge_text}</div>'
+        f'</div>'
+        f'<div class="mini-bar" style="height:10px;margin-bottom:14px;">'
+        f'<div class="mini-fill w-fill" style="width:{pct:.1f}%;"></div>'
+        f'</div>'
+    )
+    st.markdown(water_html, unsafe_allow_html=True)
+
+def render_stat_tiles(tiles: list[tuple[str, str, str]]) -> None:
+    items_html = ""
+    for label, value, sub in tiles:
+        sub_block = f'<div class="stat-sub">{html.escape(sub)}</div>' if sub else ""
+        items_html += (
+            f'<div class="stat-tile">'
+            f'<div class="stat-label">{html.escape(label)}</div>'
+            f'<div class="stat-val">{html.escape(value)}</div>'
+            f'{sub_block}'
+            f'</div>'
+        )
+    st.markdown(f'<div class="stat-grid">{items_html}</div>', unsafe_allow_html=True)
