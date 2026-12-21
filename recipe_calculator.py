@@ -1,16 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import streamlit as st
 
 from base_products import BASE_PRODUCTS
-from storage import add_dish, get_day_diary, save_day_diary
+from storage import add_dish, get_day_diary, save_custom_product, save_day_diary
 
 CATEGORIES = ["Завтрак", "Обед", "Ужин", "Перекус", "Десерт"]
 COOK_TIMES = [10, 15, 20, 30, 40, 60]
 SUB_TYPES = ["Не применимо", "Соленые", "Сладкие", "С выпечкой", "Шоколадные", "С охлаждением"]
 PROTEIN_TYPES = ["Любой", "Мясо и птица", "Рыба и морепродукты", "Без мяса/рыбы"]
-
 
 def render_recipe_calculator(data: dict | None = None, date_str: str | None = None):
     st.caption(
@@ -23,12 +22,17 @@ def render_recipe_calculator(data: dict | None = None, date_str: str | None = No
     if "ing_form_key" not in st.session_state:
         st.session_state.ing_form_key = 0
 
+    custom_prods = data.get("custom_products", []) if isinstance(data, dict) else []
+    combined_products = [dict(p, _is_custom=True) for p in custom_prods] + [
+        dict(p, _is_custom=False) for p in BASE_PRODUCTS
+    ]
+
     with st.container(border=True):
         st.subheader("Добавить ингредиент в рецепт")
 
         template_options = ["— Ввести вручную —"] + [
-            f"{item['name']} ({item['kcal']} ккал | Б:{item['p']} Ж:{item['f']} У:{item['c']})"
-            for item in BASE_PRODUCTS
+            f"{'[Мой] ' if item['_is_custom'] else ''}{item['name']} ({item['kcal']} ккал | Б:{item['p']} Ж:{item['f']} У:{item['c']})"
+            for item in combined_products
         ]
         selected_tpl = st.selectbox(
             "Быстрый выбор из справочника (начните вводить название):",
@@ -44,7 +48,7 @@ def render_recipe_calculator(data: dict | None = None, date_str: str | None = No
 
         if selected_tpl != "— Ввести вручную —":
             tpl_idx = template_options.index(selected_tpl) - 1
-            chosen = BASE_PRODUCTS[tpl_idx]
+            chosen = combined_products[tpl_idx]
             default_name = chosen["name"]
             default_kcal = float(chosen["kcal"])
             default_p = float(chosen["p"])
@@ -120,6 +124,19 @@ def render_recipe_calculator(data: dict | None = None, date_str: str | None = No
             elif w_val <= 0:
                 st.error("Укажите вес ингредиента")
             else:
+                if selected_tpl == "— Ввести вручную —" and data is not None:
+                    updated = save_custom_product(
+                        ing_name.strip(),
+                        kcal_val,
+                        p_val,
+                        f_val,
+                        c_val,
+                        data=data,
+                        base_products=BASE_PRODUCTS,
+                    )
+                    data.clear()
+                    data.update(updated)
+
                 st.session_state.recipe_ingredients.append({
                     "Ингредиент": ing_name.strip(),
                     "Вес (г)": w_val,
@@ -228,9 +245,8 @@ def render_recipe_calculator(data: dict | None = None, date_str: str | None = No
                     )
 
                     if add_to_today and updated_data is not None:
-                        target_date = date_str or st.session_state.get(
-                            "builder_date", datetime.now().strftime("%Y-%m-%d")
-                        )
+                        default_target = (datetime.now(timezone.utc) + timedelta(hours=5)).strftime("%Y-%m-%d")
+                        target_date = date_str or st.session_state.get("builder_date", default_target)
                         p_factor = portion_grams / 100.0
                         current_entries = list(get_day_diary(target_date, updated_data))
                         current_entries.append({
