@@ -1,6 +1,6 @@
 import streamlit as st
 
-from auth import render_auth_screen
+from auth import logout_user, render_auth_screen, try_auto_login
 from screen_builder import show_builder_screen
 from screen_onboarding import (
     show_calc_screen,
@@ -24,6 +24,9 @@ inject_ui_transitions()
 
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
+
+if not st.session_state.current_user:
+    try_auto_login()
 
 if not st.session_state.current_user:
     st.title("Калькулятор КБЖУ")
@@ -61,8 +64,7 @@ with top_left:
 with top_right:
     if st.button("Выйти", use_container_width=True):
         invalidate_data_cache(st.session_state.current_user)
-        st.session_state.current_user = None
-        st.session_state.pop("screen", None)
+        logout_user()
         st.rerun()
 
 wizard_screens = {"calc", "measurements", "summary"}
