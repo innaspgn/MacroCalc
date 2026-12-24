@@ -182,10 +182,21 @@ def show_profile_screen(data: dict, go_to):
             use_container_width=True,
             hide_index=True,
         )
+    curr_u = st.session_state.get("current_user", "")
     auth_token = st.session_state.get("auth_token", "")
+    if not auth_token and curr_u:
+        from auth import load_users, save_users
+        import secrets
+        u_dict = load_users()
+        if curr_u in u_dict:
+            auth_token = u_dict[curr_u].get("token") or secrets.token_urlsafe(24)
+            u_dict[curr_u]["token"] = auth_token
+            save_users(u_dict)
+            st.session_state["auth_token"] = auth_token
+
     if auth_token:
         with st.expander("Быстрый вход без пароля (ссылка для телефона)"):
             st.caption("Скопируйте эту ссылку, откройте её в браузере телефона и добавьте на главный экран — вход будет срабатывать автоматически:")
             site_host = "macrocalc-c546zgesqhi8rqsistk3me" + ".streamlit.app"
             personal_url = f"https://{site_host}/?token={auth_token}"
-            st.code(personal_url, language=None) 
+            st.code(personal_url, language=None)
