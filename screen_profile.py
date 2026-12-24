@@ -182,3 +182,10 @@ def show_profile_screen(data: dict, go_to):
             use_container_width=True,
             hide_index=True,
         )
+    auth_token = st.session_state.get("auth_token", "")
+    if auth_token:
+        with st.expander("Быстрый вход без пароля (ссылка для телефона)"):
+            st.caption("Скопируйте эту ссылку, откройте её в браузере телефона и добавьте на главный экран — вход будет срабатывать автоматически:")
+            site_host = "macrocalc-c546zgesqhi8rqsistk3me" + ".streamlit.app"
+            personal_url = f"https://{site_host}/?token={auth_token}"
+            st.code(personal_url, language=None) 
