@@ -3,7 +3,6 @@ import json
 import os
 import secrets
 import streamlit as st
-import streamlit.components.v1 as components
 from storage import get_gsheet_client
 
 USERS_FILE = "users.json"
@@ -48,109 +47,15 @@ def save_users(users: dict):
     with open(USERS_FILE, "w", encoding="utf-8") as f:
         json.dump(users, f, ensure_ascii=False, indent=4)
 
-def _read_cookie_token() -> str:
-    try:
-        cookies = getattr(st, "context", None)
-        if cookies and hasattr(cookies, "cookies"):
-            val = cookies.cookies.get("macrocalc_token", "")
-            if val:
-                return str(val)
-    except Exception:
-        pass
-    return ""
-
-def sync_browser_token(token_to_save: str | None = None, clear: bool = False):
-    if clear:
-        js = """
-        <script>
-        (function() {
-            const targets = [window];
-            try { if (window.parent && window.parent !== window) targets.push(window.parent); } catch(e) {}
-            targets.forEach(w => {
-                try { w.localStorage.removeItem('macrocalc_auth_token'); } catch(e) {}
-                try { w.document.cookie = "macrocalc_token=; path=/; max-age=0; SameSite=None; Secure"; } catch(e) {}
-                try {
-                    const url = new URL(w.location.href);
-                    url.searchParams.delete('token');
-                    w.history.replaceState({}, '', url.toString());
-                } catch(e) {}
-            });
-        })();
-        </script>
-        """
-        components.html(js, height=0, width=0)
-        return
-
-    if token_to_save:
-        safe_tok = json.dumps(token_to_save)
-        js = f"""
-        <script>
-        (function() {{
-            const tok = {safe_tok};
-            const targets = [window];
-            try {{ if (window.parent && window.parent !== window) targets.push(window.parent); }} catch(e) {{}}
-            targets.forEach(w => {{
-                try {{ w.localStorage.setItem('macrocalc_auth_token', tok); }} catch(e) {{}}
-                try {{ w.document.cookie = "macrocalc_token=" + encodeURIComponent(tok) + "; path=/; max-age=31536000; SameSite=None; Secure"; }} catch(e) {{}}
-                try {{
-                    const url = new URL(w.location.href);
-                    if (url.searchParams.get('token') !== tok) {{
-                        url.searchParams.set('token', tok);
-                        w.history.replaceState({{}}, '', url.toString());
-                    }}
-                }} catch(e) {{}}
-            }});
-        }})();
-        </script>
-        """
-        components.html(js, height=0, width=0)
-    else:
-        js = """
-        <script>
-        (function() {
-            function getCookie(w, name) {
-                try {
-                    const m = w.document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
-                    return m ? decodeURIComponent(m[1]) : '';
-                } catch(e) { return ''; }
-            }
-            let saved = '';
-            const targets = [window];
-            try { if (window.parent && window.parent !== window) targets.push(window.parent); } catch(e) {}
-            for (const w of targets) {
-                try { saved = w.localStorage.getItem('macrocalc_auth_token') || ''; } catch(e) {}
-                if (!saved) saved = getCookie(w, 'macrocalc_token');
-                if (saved) break;
-            }
-            if (saved) {
-                for (const w of targets) {
-                    try {
-                        const url = new URL(w.location.href);
-                        if (!url.searchParams.get('token')) {
-                            url.searchParams.set('token', saved);
-                            w.location.replace(url.toString());
-                            break;
-                        }
-                    } catch(e) {}
-                }
-            }
-        })();
-        </script>
-        """
-        components.html(js, height=0, width=0)
-
 def try_auto_login() -> bool:
     if st.session_state.get("current_user"):
         tok = st.session_state.get("auth_token")
-        if tok:
-            if st.query_params.get("token") != tok:
-                st.query_params["token"] = tok
-            sync_browser_token(token_to_save=tok)
+        if tok and st.query_params.get("token") != tok:
+            st.query_params["token"] = tok
         return True
 
-    token = st.query_params.get("token", "") or _read_cookie_token()
+    token = st.query_params.get("token", "")
     if not token:
-        sync_browser_token()
         return False
 
     users = load_users()
@@ -159,8 +64,6 @@ def try_auto_login() -> bool:
             st.session_state.current_user = uname
             st.session_state.display_name = info.get("name", uname)
             st.session_state.auth_token = str(token)
-            st.query_params["token"] = str(token)
-            sync_browser_token(token_to_save=str(token))
             return True
     return False
 
@@ -176,7 +79,6 @@ def logout_user():
     st.session_state.pop("display_name", None)
     st.session_state.pop("auth_token", None)
     st.session_state.pop("screen", None)
-    sync_browser_token(clear=True)
 def render_auth_screen():
     st.subheader("Вход в личный кабинет")
     tab_login, tab_reg = st.tabs(["Войти", "Регистрация"])
