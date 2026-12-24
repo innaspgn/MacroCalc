@@ -25,8 +25,7 @@ inject_ui_transitions()
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
 
-if not st.session_state.current_user:
-    try_auto_login()
+try_auto_login()
 
 if not st.session_state.current_user:
     st.title("Калькулятор КБЖУ")
