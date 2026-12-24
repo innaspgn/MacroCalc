@@ -26,6 +26,9 @@ if "current_user" not in st.session_state:
     st.session_state.current_user = None
 
 try_auto_login()
+if st.session_state.get("auth_token") and st.query_params.get("token") != st.session_state["auth_token"]:
+    st.query_params["token"] = st.session_state["auth_token"]
+
 
 if not st.session_state.current_user:
     st.title("Калькулятор КБЖУ")
