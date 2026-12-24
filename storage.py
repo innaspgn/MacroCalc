@@ -52,17 +52,26 @@ def _sheet_title_for_user(username: str) -> str:
     prefix = f"d_{digest}_"
     return f"{prefix}{safe}"[:30]
 
+@st.cache_resource(ttl=300)
+def _cached_gsheet_spreadsheet(creds_json: str, sheet_url: str):
+    creds_dict = json.loads(creds_json)
+    creds = Credentials.from_service_account_info(creds_dict, scopes=SHEETS_SCOPES)
+    client = gspread.authorize(creds)
+    return client.open_by_url(sheet_url)
+
 def get_gsheet_client():
     try:
         if "gcp_service_account" not in st.secrets or "sheet_url" not in st.secrets:
             return None
-        creds = Credentials.from_service_account_info(
-            st.secrets["gcp_service_account"],
-            scopes=SHEETS_SCOPES,
+        creds_dict = dict(st.secrets["gcp_service_account"])
+        if "private_key" in creds_dict:
+            creds_dict["private_key"] = creds_dict["private_key"].replace("\\n", "\n")
+        return _cached_gsheet_spreadsheet(
+            json.dumps(creds_dict, sort_keys=True),
+            str(st.secrets["sheet_url"]),
         )
-        client = gspread.authorize(creds)
-        return client.open_by_url(st.secrets["sheet_url"])
-    except Exception:
+    except Exception as e:
+        st.error(f"Нет связи с Google Таблицей (проверьте Secrets): {e}")
         return None
 
 def _normalize_data(raw_data: dict | None) -> dict:
@@ -111,8 +120,14 @@ def load_data(force_reload: bool = False) -> dict:
                 data = _normalize_data(json.loads(raw))
                 cache[user] = data
                 return data
-        except Exception:
-            pass
+        except gspread.WorksheetNotFound:
+            fresh = _normalize_data(None)
+            save_data(fresh, username=user)
+            return fresh
+        except Exception as e:
+            st.warning(f"Не удалось прочитать лист пользователя из Google Таблицы: {e}")
+            return _normalize_data(None)
+
         fresh = _normalize_data(None)
         save_data(fresh, username=user)
         return fresh
@@ -140,11 +155,11 @@ def save_data(data: dict, username: str | None = None):
         try:
             try:
                 ws = sh.worksheet(ws_name)
-            except Exception:
+            except gspread.WorksheetNotFound:
                 ws = sh.add_worksheet(title=ws_name, rows=10, cols=5)
             ws.update("A1", [[json.dumps(normalized, ensure_ascii=False)]])
         except Exception as e:
-            st.warning(f"Ошибка сохранения в Google Таблицу: {e}")
+            st.error(f"Ошибка сохранения в Google Таблицу: {e}")
         return
 
     file_path = _local_user_file(user)
