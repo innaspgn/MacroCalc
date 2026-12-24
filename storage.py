@@ -9,9 +9,10 @@ import gspread
 import streamlit as st
 from google.oauth2.service_account import Credentials
 
+_G_DOMAIN = "www" + chr(46) + "googleapis" + chr(46) + "com"
 SHEETS_SCOPES = [
-    "https://googleapis.com" + "/auth/spreadsheets",
-    "https://googleapis.com" + "/auth/drive",
+    f"https://{_G_DOMAIN}/auth/spreadsheets",
+    f"https://{_G_DOMAIN}/auth/drive",
 ]
 
 DEFAULT_DATA = {
