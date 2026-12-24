@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import secrets
+import time
 from datetime import datetime, timedelta
 
 import extra_streamlit_components as stx
@@ -11,7 +12,9 @@ from storage import get_gsheet_client
 USERS_FILE = "users.json"
 
 def get_cookie_manager():
-    return stx.CookieManager(key="macrocalc_cookies")
+    if "_cookie_manager" not in st.session_state:
+        st.session_state["_cookie_manager"] = stx.CookieManager(key="macrocalc_cookies")
+    return st.session_state["_cookie_manager"]
 
 def _hash_password(password: str) -> str:
     return hashlib.sha256(password.strip().encode("utf-8")).hexdigest()
@@ -92,6 +95,7 @@ def logout_user():
     st.session_state.pop("display_name", None)
     st.session_state.pop("auth_token", None)
     st.session_state.pop("screen", None)
+    time.sleep(0.3)
 def render_auth_screen():
     cookie_manager = get_cookie_manager()
     st.subheader("Вход в личный кабинет")
@@ -118,6 +122,7 @@ def render_auth_screen():
                             token,
                             expires_at=datetime.now() + timedelta(days=365),
                         )
+                        time.sleep(0.4)
                     else:
                         try:
                             cookie_manager.delete("macrocalc_session")
@@ -161,6 +166,7 @@ def render_auth_screen():
                             token,
                             expires_at=datetime.now() + timedelta(days=365),
                         )
+                        time.sleep(0.4)
                         st.success("Аккаунт создан")
                         st.rerun()
 
