@@ -10,8 +10,8 @@ import streamlit as st
 from google.oauth2.service_account import Credentials
 
 SHEETS_SCOPES = [
-    "https://googleapis.com",
-    "https://googleapis.com",
+    "https://googleapis.com" + "/auth/spreadsheets",
+    "https://googleapis.com" + "/auth/drive",
 ]
 
 DEFAULT_DATA = {
