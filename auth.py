@@ -2,10 +2,16 @@ import hashlib
 import json
 import os
 import secrets
+from datetime import datetime, timedelta
+
+import extra_streamlit_components as stx
 import streamlit as st
 from storage import get_gsheet_client
 
 USERS_FILE = "users.json"
+
+def get_cookie_manager():
+    return stx.CookieManager(key="macrocalc_cookies")
 
 def _hash_password(password: str) -> str:
     return hashlib.sha256(password.strip().encode("utf-8")).hexdigest()
@@ -48,38 +54,46 @@ def save_users(users: dict):
         json.dump(users, f, ensure_ascii=False, indent=4)
 
 def try_auto_login() -> bool:
+    cookie_manager = get_cookie_manager()
+
     if st.session_state.get("current_user"):
-        tok = st.session_state.get("auth_token")
-        if tok and st.query_params.get("token") != tok:
-            st.query_params["token"] = tok
         return True
 
-    token = st.query_params.get("token", "")
+    cookie_token = cookie_manager.get(cookie="macrocalc_session") or ""
+    url_token = st.query_params.get("token", "")
+    token = str(cookie_token or url_token).strip()
+
     if not token:
         return False
 
     users = load_users()
     for uname, info in users.items():
-        if info.get("token") and secrets.compare_digest(str(info["token"]), str(token)):
+        if info.get("token") and secrets.compare_digest(str(info["token"]), token):
             st.session_state.current_user = uname
             st.session_state.display_name = info.get("name", uname)
-            st.session_state.auth_token = str(token)
+            st.session_state.auth_token = token
             return True
     return False
 
 def logout_user():
+    cookie_manager = get_cookie_manager()
     uname = st.session_state.get("current_user")
     if uname:
         users = load_users()
         if uname in users and "token" in users[uname]:
             del users[uname]["token"]
             save_users(users)
+    try:
+        cookie_manager.delete("macrocalc_session")
+    except Exception:
+        pass
     st.query_params.clear()
     st.session_state.current_user = None
     st.session_state.pop("display_name", None)
     st.session_state.pop("auth_token", None)
     st.session_state.pop("screen", None)
 def render_auth_screen():
+    cookie_manager = get_cookie_manager()
     st.subheader("Вход в личный кабинет")
     tab_login, tab_reg = st.tabs(["Войти", "Регистрация"])
 
@@ -87,7 +101,7 @@ def render_auth_screen():
         with st.form("login_form"):
             username = st.text_input("Логин или имя пользователя")
             password = st.text_input("Пароль", type="password")
-            remember_me = st.checkbox("Запомнить меня навсегда на этом устройстве", value=True)
+            remember_me = st.checkbox("Запомнить меня на этом устройстве", value=True)
             if st.form_submit_button("Войти", type="primary", use_container_width=True):
                 uname = username.strip().lower()
                 users = load_users()
@@ -99,9 +113,16 @@ def render_auth_screen():
                         users[uname]["token"] = token
                         save_users(users)
                         st.session_state.auth_token = token
-                        st.query_params["token"] = token
+                        cookie_manager.set(
+                            "macrocalc_session",
+                            token,
+                            expires_at=datetime.now() + timedelta(days=365),
+                        )
                     else:
-                        st.query_params.clear()
+                        try:
+                            cookie_manager.delete("macrocalc_session")
+                        except Exception:
+                            pass
                     st.rerun()
                 else:
                     st.error("Неверный логин или пароль")
@@ -135,7 +156,11 @@ def render_auth_screen():
                         st.session_state.current_user = uname
                         st.session_state.display_name = new_name.strip()
                         st.session_state.auth_token = token
-                        st.query_params["token"] = token
+                        cookie_manager.set(
+                            "macrocalc_session",
+                            token,
+                            expires_at=datetime.now() + timedelta(days=365),
+                        )
                         st.success("Аккаунт создан")
                         st.rerun()
 
